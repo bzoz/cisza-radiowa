@@ -599,11 +599,12 @@ function wynik(d, x = W.dr[d]) {   // x: stan strony z innej chwili, dla powtork
 // Gra wedlug tych samych regul co czlowiek: te same zapasy, zasiegi i czasy. O instalacjach i okretach wie tyle, ile sam wykryl (znany, widzi),
 // miasta i starty rakiet widac kazdemu. Poziomy roznia sie tylko jakoscia decyzji i tempem:
 // co: co ile sekund podejmuje decyzje; cios: pierwszy start w sekundach po alarmie 1 [od, do]; obrona: ile silosow trzyma w obronie;
-// inst: ile milionow ofiar jest warta trafiona instalacja; zgranie: okrety i bombowce uderzaja razem z silosami; szum: 0 to najlepszy cel, 1 prawie dowolny; okrety: jak chetnie traci bombowce na okrety.
+// inst: ile milionow ofiar jest warta trafiona instalacja; zgranie: okrety i bombowce uderzaja razem z silosami; szum: 0 to najlepszy cel, 1 prawie dowolny; okrety: jak chetnie traci bombowce na okrety;
+// patrol: szansa przy kazdej decyzji, ze baza wysle bombowiec z glowica na patrol nad wykryte silosy. Z 4 silosami w obronie to odpowiedz na atak wszystkimi silosami naraz.
 const POZIOMY = {
   latwy:    { n: 'Łatwy',    co: 120, cios: [240, 300], obrona: 0, zgranie: 0, szum: 1,   inst: 10, okrety: 0.6 },
   normalny: { n: 'Normalny', co: 5,   cios: [60, 300],  obrona: 2, zgranie: 1, szum: 0.5, inst: 5,  okrety: 0 },
-  trudny:   { n: 'Trudny',   co: 5,   cios: [60, 120],  obrona: 3, zgranie: 1, szum: 0,   inst: 1,  okrety: 0 },
+  trudny:   { n: 'Trudny',   co: 5,   cios: [60, 120],  obrona: 4, zgranie: 1, szum: 0,   inst: 1,  okrety: 0, patrol: 0.03 },
 };
 const FALA = 600;   // tyle sekund po pierwszym starcie rakiety z silosow, okretow i bombowcow maja spasc razem
 const koniecWojny = () => W.koniec || ALARM[1] + KONIEC_PO;
