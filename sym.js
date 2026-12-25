@@ -626,7 +626,7 @@ function wybierzCel(d, wrog, u, zasieg, P) {
   return best;
 }
 function mysl(d) {
-  const x = W.dr[d], pl = x.plan, P = POZIOMY[W.poziom] || POZIOMY.normalny, wrogowie = Object.keys(W.dr).map(Number).filter(e => e !== d);
+  const x = W.dr[d], pl = x.plan, P = POZIOMY[x.poziom || W.poziom] || POZIOMY.normalny, wrogowie = Object.keys(W.dr).map(Number).filter(e => e !== d);
   if (!wrogowie.length || W.alarm === 5 || W.t % P.co >= 5) return;
   const zostalo = e => W.m.reduce((s, m) => s + (m.d === e ? m.pop : 0), 0);
   if (!pl.cel || zostalo(pl.cel) < 25) { const z = wrogowie.filter(e => zostalo(e) >= 25); pl.cel = los(z.length ? z : wrogowie); }
@@ -664,6 +664,10 @@ function mysl(d) {
   } else silosy.forEach((u, i) => { if (u.tryb === 'obrona' && u.rak > 0 && W.t - pl.kiedy > (i % 2 ? 420 : 60) + i * 20) trybSilosu(u, 'atak'); });
   const fala = pl.kiedy + FALA;
   // Bombowiec leci dlugo, wiec startuje tyle wczesniej, zeby jego rakieta spadla razem z innymi
+  if (P.patrol) for (const u of bazy) if (u.bom > 0 && u.glow > 0 && !u.q.length && R() < P.patrol) {   // patrol nuklearny nad wykrytymi silosami: kazda glowica uderza w co innego
+    const z = zasiegLotu('punkt') - 0.2, s = W.u.filter(x => x.d !== d && x.k === 'silo' && x.znany[d] && ang(x.p, u.p) < z + T.bom.zasiegRakiet - 1), c = s.length && los(s);
+    if (c) { const a = ang(u.p, c.p); startRozkaz(u, 'bom', { p: a < z ? c.p : slerp(u.p, c.p, z / a), atom: 1, misja: 'patA' }); }
+  }
   for (const u of bazy) if (u.bom > 0 && u.glow > 0 && !u.q.length && (P.zgranie || (W.t > pl.kiedy && R() < 0.25))) { const c = cel(u, zasiegLotu('lad')); if (c && (!P.zgranie || dolot(u, c.p) >= fala - 60)) startRozkaz(u, 'bom', { p: c.p, atom: 1 }); }
   if (W.alarm > 1 || W.t < pl.kiedy) return;
   for (const f of W.f) if (f.d === d && f.cisza && !moje.some(u => u.fid === f.id && u.rak > 0)) f.cisza = 0;   // rakiety poszly, teraz moga polowac

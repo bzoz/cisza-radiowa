@@ -1094,6 +1094,7 @@ function panel() {
     if (niski) h = z.length ? '<div class="wybor zadania">' + z.map(x => guzik('zad:' + x.id, SW > 760 ? x.n : x.kr, '', undefined, false, 'zad')).join('') + '</div>' : ''; else h = `<h2>${['', 'Broń jądrowa odblokowana', 'Ostatnie przygotowania', 'Okręty i samoloty mogą strzelać', 'Floty mogą płynąć', 'Siły na miejscu'][W.alarm]}</h2>` +
       (z.length ? '<div class="wybor zadania">' + z.map(x => guzik('zad:' + x.id, x.n, x.m, undefined, false, 'zad')).join('') + '</div>' : `<p>${W.alarm === 5 ? tempo ? 'Alarm 4 uruchomi radary i silniki okrętów.' : 'Gra stoi na pauzie.' : 'Wszystko w toku. Kliknij jednostkę, żeby zmienić jej rozkazy.'}</p>`);
   }
+  if (w.length && h && !W.stop) { const n = zadania().length; if (n) h = h.replace('</h2>', ` <button class="reszta" data-a="odznacz">${n} ${odm(n, 'zadanie', 'zadania', 'zadań')}</button></h2>`); }
   $('panel').classList.toggle('niski', niski); wstaw($('panel'), h); $('panel').hidden = !h; const n = $('panel').querySelectorAll('.wybor button').length; $('panel').style.setProperty('--n', n < 6 ? Math.max(n, 3) : Math.ceil(n / 2));   // kolumny na telefonie
   ustawTost();
 }
@@ -1115,7 +1116,7 @@ function zadania() {
     const op = floty.filter(f => f.typ === 'podwodne' && S.statkiFloty(f).some(u => u.rak > u.q.length && sens(u, T.op.zasiegRakiet)) && odMiast(f.p) < T.op.zasiegRakiet);
     if (op.length) z.push({ id: 'salwa', n: W.alarm > 1 ? 'Wskaż cele okrętom podwodnym' : 'Strzelaj z okrętów podwodnych', kr: 'Okręty', m: `w zasięgu miast: ${op.length} ${odm(op.length, 'flota', 'floty', 'flot')}`, rob: () => flota(nastepnyZ('salwa', op), 'salwa') });
   }
-  if (W.alarm <= 2 && silosy.some(u => sens(u, 180)) && !at.length && !rak) z.push({ id: 'podzial', n: 'Wybierz silosy do ataku', kr: 'Silosy', m: `w ataku 0 z ${silosy.length}, przełączanie trwa 4 min`, rob: () => { const a = silosy.slice().sort((a, b) => odMiast(b.p) - odMiast(a.p)).slice(0, Math.ceil(silosy.length / 2)); zaznacz(a[0]); zazn = a.map(u => u.id); lecDo(a[0].p); } });
+  if (W.alarm <= 2 && silosy.some(u => sens(u, 180)) && !at.length && !rak) z.push({ id: 'podzial', n: 'Wybierz silosy do ataku', kr: 'Silosy', m: grozneId.size ? 'uwaga, nadlatują rakiety: 4 min bez obrony' : 'przez 4 min przełączania nie bronią', rob: () => { const a = silosy.slice().sort((a, b) => odMiast(b.p) - odMiast(a.p)).slice(0, Math.ceil(silosy.length / 2)); zaznacz(a[0]); zazn = a.map(u => u.id); lecDo(a[0].p); } });
   if (W.alarm <= 3) {
     const daleko = floty.filter(f => f.typ === 'podwodne' && S.statkiFloty(f).some(u => u.rak) && odMiast(f.droga.length ? f.droga[f.droga.length - 1] : f.p) > T.op.zasiegRakiet - 2
       && Math.max(W.t, S.ALARM[1]) + (odMiast(f.p) - T.op.zasiegRakiet) / FLOTY.podwodne.v / W.statki + T.op.zasiegRakiet / S.V_RAKIETY < konWojny());
@@ -1137,7 +1138,7 @@ $('panel').addEventListener('click', e => {
   else if (a === 'tryb') f.tryb = v; else if (a === 'cisza') f.cisza = f.cisza ? 0 : 1; else if (a === 'stop') { const st = f.droga; f.droga = []; const no = f.droga; zapamietaj('kurs floty', () => S.byId(f.id) === f && f.droga === no, () => { f.droga = st; }); }
   else if (a === 'silo') zmienTryb(w, v); else if (a === 'baza') w.forEach(u => u.tryb = v);
   else if (a === 'czysc') { const byly = w.map(u => [u, u.q, u.tryb]).filter(z => z[1].length); byly.forEach(([u]) => u.q = []); zapamietaj('anulowane cele', () => byly.every(([u, , t]) => S.byId(u.id) === u && !u.q.length && u.tryb === t), () => byly.forEach(([u, q]) => { u.q = q.slice(0, u.k === 'baza' || u.k === 'lot' ? 9 : u.rak); })); licz(); }
-  else if (a === 'zad') { const z = zadania().find(z => z.id === v); if (z) z.rob(); } else if (a === 'wsio') wszystkie(); else if (a === 'salwa') salwa = !salwa; else if (a === 'kilka') dodawaj = !dodawaj; else if (a === 'wstecz') { cofnij(); licz(); } else if (a === 'przestaw') przestaw(w[0]); else if (a === 'powrot') w.forEach(u => u.powrot = 1);
+  else if (a === 'zad') { const z = zadania().find(z => z.id === v); if (z) z.rob(); } else if (a === 'odznacz') odznacz(); else if (a === 'wsio') wszystkie(); else if (a === 'salwa') salwa = !salwa; else if (a === 'kilka') dodawaj = !dodawaj; else if (a === 'wstecz') { cofnij(); licz(); } else if (a === 'przestaw') przestaw(w[0]); else if (a === 'powrot') w.forEach(u => u.powrot = 1);
   panel();
 });
 $('alarm').innerHTML = [5, 4, 3, 2, 1].map(n => `<li title="${['', 'Alarm 1: broń jądrowa', 'Alarm 2: można wskazywać cele rakietom', 'Alarm 3: strzelają okręty i samoloty', 'Alarm 4: działają radary, floty mogą płynąć', 'Alarm 5: rozstawianie sił'][n]}">${n}</li>`).join('');
