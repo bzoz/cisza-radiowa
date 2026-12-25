@@ -14,7 +14,7 @@ while (Date.now() - t0 < 40000 && partie < 12) {
       if (S.W.alarm >= 4 && L() < .5) o = L() < .85 ? S.postaw(g, los(Object.keys(S.ZESTAW)), pkt()) : (S.cofnij(g), '');
       else if (u) {
         if (u.fid && L() < .4) o = S.plyn(S.byId(u.fid), pkt());
-        else if (u.k === 'silo') { if (L() < .1) S.trybSilosu(u, los(['atak', 'obrona'])); else if (u.tryb === 'atak') o = S.rakietaRozkaz(u, cel); }
+        else if (u.k === 'silo') o = S.rakietaRozkaz(u, cel);
         else if (u.k === 'op') o = S.rakietaRozkaz(u, cel); else if (u.mys !== undefined) o = S.startRozkaz(u, los(['mys', 'bom']), cel); else if (S.T[u.k].lata) o = S.lotRozkaz(u, cel);
       }
       rozk++; if (o === '') przyjete++;

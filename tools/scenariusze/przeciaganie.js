@@ -30,10 +30,10 @@ module.exports=async({c,js,zdj,sl,ekran})=>{
  await js(`Sym.byId(B).q=[]`);await sl(400);await na('[data-a="baza:atom"]');await kl(...c1);const po1=(await q()).length;await sl(600);await kl(...c1);wynik(po1===0&&(await q()).length===1,'atak w puste miejsce dopiero po drugim kliknieciu',[po1,await q()]);
  await js(`Sym.byId(B).q=[]`);
  // samolot w powietrzu
- await js(`{Sym.W.u=Sym.W.u.filter(u=>u.d===3||!['silo','kr','mys'].includes(u.k));const b=Sym.byId(B);b.start=0;b.q=[];Sym.startRozkaz(b,'bom',{p:Sym.offset(b.p,60,3.14),atom:1,misja:'atom'});for(let i=0;i<200;i++)Sym.krok();const u=Sym.W.u.find(u=>u.dom===B&&u.k==='bom');window.L=u.id;Gra.lecDo(u.p)}`);await sl(1500);await esc();
+ await js(`{Sym.W.u=Sym.W.u.filter(u=>u.d===3||!['silo','abm','sam','kr','mys'].includes(u.k));const b=Sym.byId(B);b.start=0;b.q=[];Sym.startRozkaz(b,'bom',{p:Sym.offset(b.p,60,3.14),atom:1,misja:'atom'});for(let i=0;i<200;i++)Sym.krok();const u=Sym.W.u.find(u=>u.dom===B&&u.k==='bom');window.L=u.id;Gra.lecDo(u.p)}`);await sl(1500);await esc();
  const l=await js(`Gra.rzut(Sym.byId(L).p,.012)`);await kl(...l);await na('[data-a="baza:patK"]');await ciagnij(await js(`Gra.rzut(Sym.byId(L).p,.012)`),[l[0]-130,l[1]+90]);const u=await js(`{const u=Sym.byId(L);[u.misja,u.atom,u.bomba]}`);wynik(u[0]==='patK'&&!u[1]&&u[2]===1,'bombowiec w locie zmienia misje',u);await esc();
  // przesuniecie wskazanego celu
- await js(`{const s=Sym.W.u.filter(u=>u.d===3&&u.k==='silo')[0];window.Z=s.id;Sym.trybSilosu(s,'atak');Sym.rakietaRozkaz(s,{p:Sym.W.m.find(m=>m.n==='Moskwa').p});Gra.lecDo(s.p)}`);await sl(1300);await kl(...await js(`Gra.rzut(Sym.byId(Z).p)`));await js(`Gra.lecDo(Sym.W.m.find(m=>m.n==='Moskwa').p)`);await sl(1400);
+ await js(`{const s=Sym.W.u.filter(u=>u.d===3&&u.k==='silo')[0];window.Z=s.id;Sym.rakietaRozkaz(s,{p:Sym.W.m.find(m=>m.n==='Moskwa').p});Gra.lecDo(s.p)}`);await sl(1300);await kl(...await js(`Gra.rzut(Sym.byId(Z).p)`));await js(`Gra.lecDo(Sym.W.m.find(m=>m.n==='Moskwa').p)`);await sl(1400);
  await ciagnij(await miasto('Moskwa'),await miasto('Petersburg'));const bl=await js(`{const s=Sym.byId(Z),p=Sym.W.m.find(m=>m.n==='Petersburg').p;[s.q.length,s.q[0]&&Sym.ang(s.q[0].p,p)]}`);wynik(bl[0]===1&&bl[1]<.01,'wskazany cel przeciagniety z Moskwy na Petersburg',bl);
  await js(`dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyZ',ctrlKey:true}))`);wynik(await js(`Sym.ang(Sym.byId(Z).q[0].p,Sym.W.m.find(m=>m.n==='Moskwa').p)`)<.01,'i cofniety');await esc();
  // telefon

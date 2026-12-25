@@ -11,7 +11,7 @@ const NR = process.argv[2] === undefined ? [0, 1, 2, 3] : [+process.argv[2]];
 for (const g of NR) {
   const reg = g % 2 ? [1, 2, 3, 4, 5, 6] : [[1, 4], [3, 4], [1, 5]][(g / 2) % 3], licz = {};
   S.nowa({ gracz: 0, regiony: reg, statki: 0.2, seed: 100 + g });
-  for (const d of reg) { const f = S.W.f.filter(f => f.d === d).length, u = S.W.u.filter(u => u.d === d && S.T[u.k].naziemny).length; ok(f === 8 && u === 14, `region ${d}: flot ${f}, instalacji ${u}`); }
+  for (const d of reg) { const f = S.W.f.filter(f => f.d === d).length, u = S.W.u.filter(u => u.d === d && S.T[u.k].naziemny).length; ok(f === 8 && u === 20, `region ${d}: flot ${f}, instalacji ${u}`); }
   const t0 = Date.now(); let maxR = 0, maxU = 0, droga = 0; const p0 = S.W.f.map(f => [f, f.p.slice()]);
   while (!S.W.stop && S.W.t < 9000) { S.krok(); maxR = Math.max(maxR, S.W.r.length); maxU = Math.max(maxU, S.W.u.length); for (const e of S.zdarzenia()) licz[e.typ] = (licz[e.typ] || 0) + 1; }
   for (const [f, p] of p0) droga = Math.max(droga, S.ang(f.p, p));

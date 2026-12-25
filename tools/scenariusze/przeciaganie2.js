@@ -4,11 +4,11 @@ module.exports=async({c,js,zdj,sl,ekran})=>{
  const m=(type,x,y,b=0)=>c('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'&&!b?'none':'left',buttons:b,clickCount:1});
  const ciagnij=async(a,b,pusc=true)=>{await m('mouseMoved',...a);await m('mousePressed',...a,1);for(let i=1;i<=8;i++){await m('mouseMoved',a[0]+(b[0]-a[0])*i/8,a[1]+(b[1]-a[1])*i/8,1);await sl(15)}await sl(200);if(pusc){await m('mouseReleased',...b);await sl(200)}};
  const rz=(lo,la)=>js(`Gra.rzut(Sym.vec(${lo},${la}))`),z=()=>js(`dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyZ',ctrlKey:true}))`),tost=()=>js(`document.querySelector('#tost').innerText`);
- const s=()=>js(`{const u=Sym.byId(Z);u?[...Sym.lonlat(u.p).map(Math.round),u.tryb,Math.round(u.cd)]:null}`);
+ const s=()=>js(`{const u=Sym.byId(Z);u?[...Sym.lonlat(u.p).map(Math.round),u.rak,Math.round(u.cd)]:null}`);
  await js('localStorage.clear()');await js(`document.querySelectorAll('#ilu button')[4].click();document.querySelector('#graj').click();Gra.lecDo(Sym.vec(15,48));Sym.postaw(3,'silo',Sym.vec(20,52));window.Z=Sym.W.u.find(u=>u.d===3).id;while(Sym.W.t<250)Sym.krok()`);await sl(1500);
- await js(`Sym.trybSilosu(Sym.byId(Z),'atak');for(let i=0;i<400;i++)Sym.krok()`);const p0=await s();
- await ciagnij(await rz(20,52),await rz(10,50));const p1=await s();wynik(p1&&p1[0]===10&&p1[2]==='atak'&&p1[3]===p0[3],'przestawiony silos zachowuje tryb i odliczanie',[p0,p1]);
- await z();await sl(100);const p2=await s();wynik(p2&&p2[0]===20&&p2[2]==='atak','Ctrl+Z przywraca stare miejsce',p2);
+ await js(`Sym.byId(Z).cd=500;for(let i=0;i<400;i++)Sym.krok()`);const p0=await s();
+ await ciagnij(await rz(20,52),await rz(10,50));const p1=await s();wynik(p1&&p1[0]===10&&p1[2]===8&&p1[3]===p0[3],'przestawiony silos zachowuje rakiety i odliczanie',[p0,p1]);
+ await z();await sl(100);const p2=await s();wynik(p2&&p2[0]===20&&p2[2]===8,'Ctrl+Z przywraca stare miejsce',p2);
  await ciagnij(await rz(20,52),await rz(10,50),false);await js(`while(Sym.W.t<545)Sym.krok()`);await m('mouseReleased',...await rz(10,50));await sl(200);const p3=await s();wynik(p3&&p3[0]===20&&await js(`Sym.W.dr[3].zapas.silo`)===0,'alarm 3 w trakcie: silos zostaje tam, gdzie stal',[p3,await tost()]);
  // glowice w puste miejsce
  await js(`document.querySelector('#tempo [data-v="0"]').click();while(Sym.W.t<1030)Sym.krok();{const k=Sym.W.m.find(m=>m.n==='Kair');window.K=k.p;const u=Sym.byId(Z);u.q=[];Sym.rakietaRozkaz(u,{p:k.p});Sym.rakietaRozkaz(u,{p:k.p})}`);await sl(300);

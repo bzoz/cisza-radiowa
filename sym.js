@@ -34,10 +34,12 @@ const KOLORY = ['', '#6fb7e9', '#f2c14e', '#7fd6a4', '#b76f8f', '#9961fc', '#478
 
 // radar: zasieg wykrywania; bron: zasieg ognia; prz: czas przeladowania; v: stopnie na sekunde
 const T = {
-  silo:  { n: 'Silos', hp: 3, radar: 14, bron: 24, prz: 17, naziemny: 1, rakiety: 8 },
+  silo:  { n: 'Silos', hp: 3, radar: 14, naziemny: 1, rakiety: 8 },
+  abm:   { n: 'Wyrzutnia antyrakietowa', hp: 2, radar: 14, bron: 24, prz: 17, naziemny: 1 },
+  sam:   { n: 'Wyrzutnia przeciwlotnicza', hp: 2, radar: 12, bron: 12, prz: 20, naziemny: 1 },
   radar: { n: 'Radar', hp: 1, radar: 28, naziemny: 1 },
-  baza:  { n: 'Baza lotnicza', hp: 2, radar: 16, naziemny: 1, mys: 5, bom: 5, glow: 5 },
-  lot:   { n: 'Lotniskowiec', hp: 3, radar: 13, bron: 5, prz: 40, mys: 3, bom: 2, glow: 2 },
+  baza:  { n: 'Baza lotnicza', hp: 2, radar: 16, naziemny: 1, mys: 5, bom: 5, glow: 10 },
+  lot:   { n: 'Lotniskowiec', hp: 3, radar: 13, bron: 5, prz: 40, mys: 3, bom: 2, glow: 4 },
   kr:    { n: 'Krążownik', hp: 2, radar: 9, bron: 8, prz: 20 },
   op:    { n: 'Okręt podwodny', hp: 1, radar: 3, bron: 4, prz: 40, rakiety: 4, zasiegRakiet: 40 },
   mys:   { n: 'Myśliwiec', hp: 1, radar: 6, bron: 5, prz: 20, v: 0.10, paliwo: 45, lata: 1 },
@@ -45,7 +47,8 @@ const T = {
 };
 // Szansa trafienia [%]: strzelajacy -> cel
 const SZANSA = {
-  silo: { rakieta: 34, mys: 10, bom: 14 },
+  abm: { rakieta: 28, mys: 5, bom: 5 },
+  sam: { mys: 14, bom: 14 },
   lot: { op: 30 },
   kr: { mys: 30, bom: 22, kr: 10, lot: 20, op: 25 },
   op: { kr: 20, lot: 20, op: 10 },
@@ -57,13 +60,13 @@ const FLOTY = {
   krazowniki: { n: 'Zespół krążowników', s: ['kr', 'kr', 'kr', 'kr'], v: 0.030, ile: 2 },
   podwodne: { n: 'Wataha podwodna', s: ['op', 'op', 'op'], v: 0.020, ile: 3 },
 };
-const ZESTAW = { silo: 6, radar: 5, baza: 3, lotniskowce: 3, krazowniki: 2, podwodne: 3 };
+const ZESTAW = { silo: 6, abm: 3, sam: 3, radar: 5, baza: 3, lotniskowce: 3, krazowniki: 2, podwodne: 3 };
 // Poczatek kolejnych stopni alarmu [s]: 5, 4, 3, 2, 1
 const ALARM = { 5: 0, 4: 240, 3: 540, 2: 1020, 1: 1500 };
 const KONIEC_PO = 3600;           // najdluzej tyle po alarmie 1
 const KONIEC_RESZTKI = 600;       // a tyle, gdy zostanie mniej niz 20% glowic
 const PULAP = 0.13;               // wyzej (w promieniach Ziemi) rakiety sa poza obrona
-const V_RAKIETY = 0.16, SILOS_PRZELACZ = 240, SILOS_ODPAL = 90;
+const V_RAKIETY = 0.16, SILOS_ODPAL = 90;
 const czasLotu = d => Math.max(70, d / V_RAKIETY);   // rakieta, d w stopniach
 
 // ---------- Mapa ----------
@@ -165,12 +168,17 @@ function wczytaj(json) {
   for (const a of [W.u, W.f, W.r]) for (const x of a) idx.set(x.id, x);
   for (const u of W.u) if (u.bom !== undefined && u.glow === undefined) u.glow = u.bom;   // zapis sprzed ograniczenia glowic
   for (const x of [...W.u, ...W.f]) if (x.tryb === 'bom') x.tryb = 'atom';   // zapis sprzed misji
+  // Zapis z czasow, gdy silosy bronily nieba: kazda strona dostaje osobne wyrzutnie, jakby je rozstawila
+  if (!W.stop) for (const d in W.dr) if (W.dr[d].zapas.abm === undefined) {
+    W.dr[d].zapas.abm = ZESTAW.abm; W.dr[d].zapas.sam = ZESTAW.sam; const a = W.alarm;
+    if (a < 4 || W.dr[d].ai) { W.alarm = Math.max(4, a); rozstawReszte(+d); W.alarm = a; }
+  }
   return W;
 }
 
 // Kronika tylko dla ekranu koncowego, na przebieg gry nie wplywa. Od alarmu 1:
 // hist.w: co 30 s wynik kazdej strony (kolejnosc jak w W.dr), ciosy['kto:miasto'] = [ofiary w mln, wybuchy, czas ostatniego],
-// licz[strona] = [odpalone rakiety, stracone cudze, stracone jej wlasne, stracone silosy, wybuchy u niej (na jej ziemi albo w jej miescie na brzegu), z tego tam, gdzie nie bronil zaden silos].
+// licz[strona] = [odpalone rakiety, stracone cudze, stracone jej wlasne, stracone silosy, wybuchy u niej (na jej ziemi albo w jej miescie na brzegu), z tego tam, gdzie nie siegala zadna wyrzutnia antyrakietowa].
 // pelna = 0 w zapisie z wczesniejszej wersji, wczytanym juz w trakcie wojny jadrowej: poczatku nie znamy.
 function kronika() {
   W.hist = { od: Math.max(ALARM[1], W.t), w: [], pelna: W.t <= ALARM[1] ? 1 : 0 }; W.ciosy = {}; W.licz = {};
@@ -181,7 +189,7 @@ function kronika() {
 //    koniec to czas lotu do wybuchu, ujemny do stracenia, 0 gdy rakieta jeszcze leci.
 // o: po 3 na zabitych [numer rakiety, miasto, tysiace ludzi]. u: po 5 na zniszczona instalacje [czas, rodzaj, strona, dlugosc, szerokosc].
 // W zapisie z wczesniejszej wersji, wczytanym juz po alarmie 1, tasmy nie ma.
-const POLE_R = 8, SKAD = ['silo', 'op', 'bom'], INSTALACJE = ['silo', 'radar', 'baza'];
+const POLE_R = 8, SKAD = ['silo', 'op', 'bom'], INSTALACJE = ['silo', 'radar', 'baza', 'abm', 'sam'];
 function tasma() { W.tasma = { r: [], o: [], u: [] }; }
 const naTasme = p => lonlat(p).map(v => Math.round(v * 10)), odAlarmu = () => Math.round(W.t - ALARM[1]);
 function koniecRakiety(r, zbita) { if (W.tasma && r.nr !== undefined) W.tasma.r[r.nr * POLE_R + 7] = Math.max(1, Math.round(W.t - r.t0)) * (zbita ? -1 : 1); }
@@ -226,7 +234,6 @@ function jednostka(k, d, p, x) {
   const t = T[k], u = Object.assign({ id: W.nid++, k, d, p, hp: t.hp, cd: R() * 10, wid: 0, znany: {}, q: [] }, x);
   if (t.rakiety) u.rak = t.rakiety;
   if (t.mys) { u.mys = t.mys; u.bom = t.bom; u.glow = t.glow; u.tryb = 'mys'; }   // glow: glowice dla bombowcow
-  if (k === 'silo') u.tryb = 'obrona';
   W.u.push(u); idx.set(u.id, u); return u;
 }
 function postaw(d, typ, p) {
@@ -238,7 +245,7 @@ function postaw(d, typ, p) {
   FLOTY[typ].s.forEach((k, i) => jednostka(k, d, p.slice(), { fid: f.id, nr: i }));
   szyk(f); return '';
 }
-// Przestawia jednostke bez zdejmowania jej z mapy, wiec tryb, przelaczanie i zapas zostaja. proba: tylko sprawdz.
+// Przestawia jednostke bez zdejmowania jej z mapy, wiec kolejka, przeladowanie i zapas zostaja. proba: tylko sprawdz.
 function przenies(u, p, proba) {
   const f = u.fid ? byId(u.fid) : null, typ = f ? f.typ : u.k, z = W.dr[u.d].zapas, wu = W.u, wf = W.f;
   if (!wu.includes(u)) return 'Tej jednostki już nie ma';
@@ -262,13 +269,13 @@ function rozstawReszte(d) {
   const z = W.dr[d].zapas, lad = polaDruzyny(d).swoje, miasta = W.m.filter(m => m.d === d);
   const wrogie = W.m.filter(m => m.d !== d && W.dr[m.d]);
   const minOd = (p, a) => a.reduce((x, q) => Math.min(x, ang(p, q.p)), 90);
-  for (const typ of ['silo', 'radar', 'baza']) while (z[typ] > 0) {
+  for (const typ of Object.keys(ZESTAW).filter(k => T[k])) while (z[typ] > 0) {
     let best = null, bw = -1e9;
     const swoi = W.u.filter(u => u.d === d), tacy = swoi.filter(u => u.k === typ);
     for (let i = 0; i < 60; i++) {
       const p = offset(los(lad), R() * 0.6, R() * 6.28); if (mozna(d, typ, p)) continue;
       const od = Math.min(20, minOd(p, tacy)), dm = minOd(p, miasta);
-      const w = typ === 'radar' ? od * 1.5 - dm * 0.3 : typ === 'silo' ? Math.min(9, od) * 1.2 - dm * 1.5 : od - dm * 0.4;
+      const w = typ === 'radar' ? od * 1.5 - dm * 0.3 : typ === 'abm' || typ === 'sam' ? Math.min(9, od) * 1.2 - dm * 1.5 : typ === 'silo' ? Math.min(9, od) * 1.2 + Math.min(4, dm) : od - dm * 0.4;   // silos z dala od miast, zeby jedno trafienie nie bralo obu
       if (w + R() * 3 > bw) { bw = w; best = p; }
     }
     if (!best || postaw(d, typ, best)) z[typ] = 0;
@@ -288,18 +295,11 @@ function rozstawReszte(d) {
 const flota = u => u.fid ? byId(u.fid) : null;
 const statkiFloty = f => W.u.filter(u => u.fid === f.id);
 function plyn(f, p) { if (W.alarm > 4) return 'Floty ruszą od alarmu 4'; const t = trasa(f.p, p); if (!t) return 'Nie ma tam drogi wodnej'; f.droga = t; return ''; }
-function trybSilosu(u, tryb) { if (u.tryb === tryb) return; u.tryb = tryb; u.cd = SILOS_PRZELACZ; u.prze = W.t + SILOS_PRZELACZ; u.q = []; }
-// Tylko dla interfejsu: ile sekund silos bedzie sie jeszcze przelaczal; 0, gdy gotowy albo tylko przeladowuje.
-// Starsze zapisy nie maja pola prze, wtedy wnioskujemy z trybu, czasu i liczby rakiet.
-function przelaczanie(u) {
-  if (u.k !== 'silo' || u.cd <= 0) return 0;
-  return (u.prze !== undefined ? W.t < u.prze : u.tryb === 'obrona' ? u.cd > T.silo.prz : u.cd > SILOS_ODPAL || u.rak === T.silo.rakiety) ? u.cd : 0;
-}
 // Tylko dla interfejsu: o ktorej uderzy w p rakieta jednostki u. nr: miejsce w kolejce, domyslnie nastepne wolne.
-// Liczy przelaczanie silosu, przeladowanie, kolejke, czekanie na alarm 1, dolot bombowca i lot rakiety.
+// Liczy przeladowanie, kolejke, czekanie na alarm 1, dolot bombowca i lot rakiety.
 function dolot(u, p, nr) {
   const d = ang(u.p, p), n = nr === undefined ? u.q.length : nr, od = x => Math.max(W.t + x, ALARM[1]);
-  if (u.k === 'silo') return od(u.tryb === 'atak' ? u.cd : SILOS_PRZELACZ) + n * SILOS_ODPAL + czasLotu(d);
+  if (u.k === 'silo') return od(u.cd) + n * SILOS_ODPAL + czasLotu(d);
   if (u.k === 'op') return od(u.cd) + n * 60 + czasLotu(d);
   return od((u.k === 'bom' ? 0 : (u.start || 0) + 45 * n) + Math.max(0, d - T.bom.zasiegRakiet) / T.bom.v) + czasLotu(Math.min(d, T.bom.zasiegRakiet));
 }
@@ -357,8 +357,8 @@ function doStartu(u, o) {
   return Math.max(0, ALARM[1] - W.t - Math.max(0, ang(u.p, o.p) - (o.misja === 'patA' ? 0 : T.bom.zasiegRakiet)) / T.bom.v);
 }
 function lotRozkaz(u, cel) { u.cel = cel.p.slice(); u.uid = cel.uid || 0; u.atom = cel.atom && u.bomba ? 1 : 0; u.misja = cel.misja || ''; u.punkt = 0; u.powrot = 0; return ''; }
-// Patrol nuklearny: najcenniejszy znany cel w kole wokol punktu patrolu. Miast nie rusza, nie strzela obok swoich ani drugi raz w to samo.
-const WAGA = { silo: 4, baza: 3, lot: 3, op: 2, kr: 2, radar: 1 };
+// Patrol nuklearny: okrety przed instalacjami, najcenniejszy znany cel w kole wokol punktu patrolu. Miast nie rusza, nie strzela obok swoich ani drugi raz w to samo.
+const WAGA = { lot: 6, op: 5, kr: 5, silo: 4, abm: 3, baza: 3, sam: 2, radar: 1 };
 function celPatrolu(u) {
   let best = null, bw = 0;
   for (const x of W.u) {
@@ -370,8 +370,8 @@ function celPatrolu(u) {
   }
   return best;
 }
-// Przed alarmem 1 bombowiec z glowica czeka poza ogniem: z dala od celu i od znanych silosow
-const czeka = (u, d) => W.alarm > 1 && (d < T.silo.bron + 3 || W.u.some(x => x.k === 'silo' && x.d !== u.d && x.znany[u.d] && ang(x.p, u.p) < T.silo.bron + 3));
+// Przed alarmem 1 bombowiec z glowica czeka poza ogniem: z dala od celu i od znanych wyrzutni
+const czeka = (u, d) => W.alarm > 1 && (d < T.abm.bron + 3 || W.u.some(x => (x.k === 'abm' || x.k === 'sam') && x.d !== u.d && x.znany[u.d] && ang(x.p, u.p) < T[x.k].bron + 3));
 
 // ---------- Krok ----------
 function szyk(f) {
@@ -404,7 +404,7 @@ function wybuch(p, d, nr) {
     if (W.tasma && W.dr[m.d] && n >= 0.0005) W.tasma.o.push(nr, m.i, Math.round(n * 1000));
     ofiary += n; if (n > ile) { ile = n; naj = m; }
   }
-  const u0 = teren(p) || (ile >= 0.05 ? naj.d : 0); zlicz(u0, 4); if (!W.u.some(u => u.k === 'silo' && u.d === u0 && u.tryb === 'obrona' && !przelaczanie(u) && ang(p, u.p) < T.silo.bron)) zlicz(u0, 5);
+  const u0 = teren(p) || (ile >= 0.05 ? naj.d : 0); zlicz(u0, 4); if (!W.u.some(u => u.k === 'abm' && u.d === u0 && ang(p, u.p) < T.abm.bron)) zlicz(u0, 5);
   for (const u of W.u) if (u.hp > 0 && ang(p, u.p) < WYBUCH) { u.hp -= T[u.k].naziemny ? 1 : 9; if (u.hp <= 0) stracony(u, d); }
   slad.o = Math.round(ofiary * 100) / 100;
   zglos('wybuch', p.slice(), naj && ofiary >= 0.1 ? `${naj.n}: ${ofiary.toFixed(1).replace('.', ',')} mln ofiar` : '', { d, ofiary, dm: naj ? naj.d : 0 });
@@ -454,14 +454,14 @@ function krokJednostki(u) {
   const t = T[u.k]; u.cd = Math.max(0, u.cd - DT);
   const f = flota(u);
   if (u.k === 'silo') {
-    if (u.tryb === 'obrona') { if (u.cd <= 0) {
-      const cele = W.r.filter(r => r.d !== u.d && r.alt < PULAP && widzi(u.d, r) && ang(u.p, r.p) < t.bron);
-      const c = cele.length ? los(cele) : W.alarm <= 3 ? najblizszyWrog(u, t.bron) : null;
-      if (c) strzel(u, c); else u.cd = 1;
-    } } else if (u.cd <= 0) {
-      if (W.alarm === 1 && u.q.length && u.rak > 0) { odpal(u, u.q.shift().p, 'silo'); u.rak--; u.cd = SILOS_ODPAL; u.jawny = W.t + 1e6; }
-      if (u.rak <= 0) trybSilosu(u, 'obrona');
-    }
+    if (u.cd <= 0 && W.alarm === 1 && u.q.length && u.rak > 0) { odpal(u, u.q.shift().p, 'silo'); u.rak--; u.cd = SILOS_ODPAL; u.jawny = W.t + 1e6; }
+    return;
+  }
+  if (u.k === 'abm' || u.k === 'sam') {
+    if (u.cd > 0) return;
+    const cele = u.k === 'abm' ? W.r.filter(r => r.d !== u.d && r.alt < PULAP && widzi(u.d, r) && ang(u.p, r.p) < t.bron) : [];   // rakiety przed samolotami
+    const c = cele.length ? los(cele) : W.alarm <= 3 ? najblizszyWrog(u, t.bron) : null;
+    if (c) strzel(u, c); else u.cd = 1;
     return;
   }
   if (u.k === 'baza' || u.k === 'lot') {
@@ -472,7 +472,8 @@ function krokJednostki(u) {
       if (u[o.k] > 0) {
         u[o.k]--; u.start = 45;
         const n = jednostka(o.k, u.d, u.p.slice(), { cel: o.p, uid: o.uid, paliwo: T[o.k].paliwo, dom: u.id, atom: o.atom, misja: o.misja || '', kurs: tangent(u.p, o.p) });
-        if (o.atom && o.k === 'bom') { n.bomba = 1; u.glow--; }   // na okrety bombowiec leci bez glowicy
+        // Patrol konwencjonalny tez zabiera glowice, jesli zostala wolna, ale sam jej nie uzywa: mozna mu w locie zlecic atak nuklearny
+        if (o.k === 'bom' && (o.atom || (o.misja === 'patK' && u.glow > u.q.filter(x => x.k === 'bom' && x.atom).length))) { n.bomba = 1; u.glow--; }
       }
     }
     if (u.k === 'baza' && u.mys < T.baza.mys) { u.odn = (u.odn || 0) + DT; if (u.odn > 600) { u.odn = 0; u.mys++; } }
@@ -573,11 +574,11 @@ function krok() {
   for (const d in W.dr) if (W.dr[d].ai && Math.abs((W.t + 5 - d % 5) % 5) < DT / 2) mysl(+d);   // kazda strona w innej sekundzie, zeby nie zatrzymywac obrazu
   if (Math.abs(W.t % 5) < DT / 2) koniecGry();
 }
-// Glowice, ktore da sie jeszcze wystrzelic. Zapas na lotniskach liczy sie, dopoki strona ma choc jeden bombowiec.
+// Glowice, ktore da sie jeszcze wystrzelic. Zapas na lotniskach liczy sie po dwie na bombowiec, bo bez samolotow lezy bezuzyteczny.
 function glowice(d) {
   let n = 0; for (const e in W.dr) if (!d || +e === d) {
     let zapas = 0, bom = 0; for (const u of W.u) if (u.d === +e) { n += (u.rak || 0) + (u.bomba || 0); zapas += u.glow || 0; bom += u.k === 'bom' ? 1 : u.bom || 0; }
-    if (bom) n += zapas;
+    n += Math.min(zapas, bom * 2);
   }
   return n;
 }
@@ -598,32 +599,32 @@ function wynik(d, x = W.dr[d]) {   // x: stan strony z innej chwili, dla powtork
 // ---------- Komputerowy przeciwnik ----------
 // Gra wedlug tych samych regul co czlowiek: te same zapasy, zasiegi i czasy. O instalacjach i okretach wie tyle, ile sam wykryl (znany, widzi),
 // miasta i starty rakiet widac kazdemu. Poziomy roznia sie tylko jakoscia decyzji i tempem:
-// co: co ile sekund podejmuje decyzje; cios: pierwszy start w sekundach po alarmie 1 [od, do]; obrona: ile silosow trzyma w obronie;
+// co: co ile sekund podejmuje decyzje; cios: pierwszy start w sekundach po alarmie 1 [od, do]; 
 // inst: ile milionow ofiar jest warta trafiona instalacja; zgranie: okrety i bombowce uderzaja razem z silosami; szum: 0 to najlepszy cel, 1 prawie dowolny; okrety: jak chetnie traci bombowce na okrety;
-// patrol: szansa przy kazdej decyzji, ze baza wysle bombowiec z glowica na patrol nad wykryte silosy. Z 4 silosami w obronie to odpowiedz na atak wszystkimi silosami naraz.
+// patrol: szansa przy kazdej decyzji, ze baza wysle bombowiec z glowica na patrol nad wykryte silosy i wyrzutnie.
 const POZIOMY = {
-  latwy:    { n: 'Łatwy',    co: 120, cios: [240, 300], obrona: 0, zgranie: 0, szum: 1,   inst: 10, okrety: 0.6 },
-  normalny: { n: 'Normalny', co: 5,   cios: [60, 300],  obrona: 2, zgranie: 1, szum: 0.5, inst: 5,  okrety: 0 },
-  trudny:   { n: 'Trudny',   co: 5,   cios: [60, 120],  obrona: 4, zgranie: 1, szum: 0,   inst: 1,  okrety: 0, patrol: 0.03 },
+  latwy:    { n: 'Łatwy',    co: 120, cios: [240, 300], zgranie: 0, szum: 1,   inst: 10, okrety: 0.6 },
+  normalny: { n: 'Normalny', co: 5,   cios: [60, 300],  zgranie: 1, szum: 0.5, inst: 5,  okrety: 0 },
+  trudny:   { n: 'Trudny',   co: 5,   cios: [60, 120],  zgranie: 1, szum: 0,   inst: 1,  okrety: 0, patrol: 0.03 },
 };
 const FALA = 600;   // tyle sekund po pierwszym starcie rakiety z silosow, okretow i bombowcow maja spasc razem
 const koniecWojny = () => W.koniec || ALARM[1] + KONIEC_PO;
-// Najlepszy cel dla jednostki u: spodziewane ofiary z poprawka na rakiety, ktore juz tam leca, i na wykryte silosy obok
+// Najlepszy cel dla jednostki u: spodziewane ofiary z poprawka na rakiety, ktore juz tam leca, i na wykryte wyrzutnie obok
 function wybierzCel(d, wrog, u, zasieg, P) {
   const lecace = []; for (const r of W.r) if (r.d === d) lecace.push(r.b); for (const x of W.u) if (x.d === d) for (const o of x.q) if (!o.k || o.atom) lecace.push(o.p);
   const wDrodze = (q, r = 1.5) => { let n = 0; for (const p of lecace) if (ang(p, q) < r) n++; return n; };
-  const silosy = P.szum < 0.5 ? W.u.filter(x => x.d === wrog && x.k === 'silo' && x.znany[d]) : [], koniec = koniecWojny();
+  const tarcze = P.szum < 0.5 ? W.u.filter(x => x.d === wrog && x.k === 'abm' && x.znany[d]) : [], koniec = koniecWojny();
   let best = null, bw = 0;
   const ocen = (c, gora, licz) => { const s = 1 - P.szum * R(); if (gora * s <= bw) return; const w = licz() * s; if (w > bw && (!P.zgranie || dolot(u, c.p) <= koniec)) { bw = w; best = c; } };   // gora: najwyzej tyle moze byc wart, dokladny rachunek jest drogi
-  // Bombowiec: szansa, ze doleci na odleglosc strzalu obok wykrytych silosow i niedawno widzianych krazownikow
-  const obrona = P.zgranie && u.mys !== undefined ? W.u.filter(x => x.d !== d && x.znany[d] && (x.k === 'silo' || (x.k === 'kr' && W.t - x.znany[d][0] < 600))) : [];
+  // Bombowiec: szansa, ze doleci na odleglosc strzalu obok wykrytych wyrzutni i niedawno widzianych krazownikow
+  const obrona = P.zgranie && u.mys !== undefined ? W.u.filter(x => x.d !== d && x.znany[d] && (x.k === 'abm' || x.k === 'sam' || (x.k === 'kr' && W.t - x.znany[d][0] < 600))) : [];
   const doleci = q => {
-    const a = ang(u.p, q), k = a - T.bom.zasiegRakiet; let sz = 1; if (obrona.length) for (let i = 1; i < k; i += 2) { const p = slerp(u.p, q, i / a); for (const x of obrona) if (ang(x.znany[d][1], p) < T[x.k].bron) sz *= x.k === 'silo' ? 0.75 : 0.65; }
+    const a = ang(u.p, q), k = a - T.bom.zasiegRakiet; let sz = 1; if (obrona.length) for (let i = 1; i < k; i += 2) { const p = slerp(u.p, q, i / a); for (const x of obrona) if (ang(x.znany[d][1], p) < T[x.k].bron) sz *= x.k === 'abm' ? 0.75 : 0.65; }
     return sz;
   };
-  const przejdzie = q => { let n = 0; for (const s of silosy) if (ang(s.p, q) < T.silo.bron) n++; return 1 / (1 + 0.2 * n); };
+  const przejdzie = q => { let n = 0; for (const s of tarcze) if (ang(s.p, q) < T.abm.bron) n++; return 1 / (1 + 0.2 * n); };
   for (const m of W.m) if (m.d === wrog && m.pop > 0.4 && ang(u.p, m.p) < zasieg) ocen(m, m.pop, () => { const p = przejdzie(m.p) * doleci(m.p); return m.pop * p * Math.pow(1 - 0.42 * p, wDrodze(m.p)); });
-  for (const x of W.u) if (x.d === wrog && T[x.k].naziemny && x.znany[d] && ang(u.p, x.p) < zasieg) ocen(x, P.inst, () => doleci(x.p) * P.inst * (x.k === 'silo' ? 1 : 0.6) * (wDrodze(x.p, WYBUCH) < T[x.k].hp ? 1 : 0.1));
+  for (const x of W.u) if (x.d === wrog && T[x.k].naziemny && x.znany[d] && ang(u.p, x.p) < zasieg) ocen(x, P.inst, () => doleci(x.p) * P.inst * (x.k === 'silo' ? 1 : x.k === 'abm' ? 0.8 : 0.6) * (wDrodze(x.p, WYBUCH) < T[x.k].hp ? 1 : 0.1));
   return best;
 }
 function mysl(d) {
@@ -653,34 +654,24 @@ function mysl(d) {
   if (!pl.kiedy) pl.kiedy = ALARM[1] + P.cios[0] + R() * (P.cios[1] - P.cios[0]);
   if (W.alarm === 1 && x.straty > 6 && pl.kiedy > W.t + 120) pl.kiedy = W.t + R() * 120;       // odwet
   const silosy = moje.filter(u => u.k === 'silo'), cel = (u, zasieg, kto) => { for (const e of kto || [pl.cel, ...wrogowie]) { const c = wybierzCel(d, e, u, zasieg, P); if (c) return c; } return null; };
-  if (P.zgranie) {
-    // Podzial silosow: w obronie zostaja te, ktore oslaniaja najwiecej wlasnych ludzi. Przelaczanie zaczyna sie z gory, zeby zdazyc na pierwszy cios.
-    const ludzie = u => W.m.reduce((s, m) => s + (m.d === d && ang(m.p, u.p) < T.silo.bron ? m.pop : 0), 0);
-    if (!pl.podzial && W.t >= pl.kiedy - SILOS_PRZELACZ) { pl.podzial = 1; silosy.map(u => [ludzie(u), u]).sort((a, b) => a[0] - b[0]).slice(0, Math.max(0, silosy.length - P.obrona)).forEach(a => trybSilosu(a[1], 'atak')); }
-    // Nic juz nie nadlatuje: obrona przestaje byc potrzebna, reszta silosow tez strzela
-    if (W.alarm === 1) {
-      if (!pl.cisza || W.r.some(r => r.d !== d && widzi(d, r))) pl.cisza = W.t;
-      if (W.t > pl.kiedy + FALA && (W.t - pl.cisza > 240 || W.t > koniecWojny() - 1500)) for (const u of silosy) if (u.tryb === 'obrona' && u.rak > 0) trybSilosu(u, 'atak');
-    }
-  } else silosy.forEach((u, i) => { if (u.tryb === 'obrona' && u.rak > 0 && W.t - pl.kiedy > (i % 2 ? 420 : 60) + i * 20) trybSilosu(u, 'atak'); });
   const fala = pl.kiedy + FALA;
   // Bombowiec leci dlugo, wiec startuje tyle wczesniej, zeby jego rakieta spadla razem z innymi
   if (P.patrol) for (const u of bazy) if (u.bom > 0 && u.glow > 0 && !u.q.length && R() < P.patrol) {   // patrol nuklearny nad wykrytymi silosami: kazda glowica uderza w co innego
-    const z = zasiegLotu('punkt') - 0.2, s = W.u.filter(x => x.d !== d && x.k === 'silo' && x.znany[d] && ang(x.p, u.p) < z + T.bom.zasiegRakiet - 1), c = s.length && los(s);
+    const z = zasiegLotu('punkt') - 0.2, s = W.u.filter(x => x.d !== d && (x.k === 'silo' || x.k === 'abm') && x.znany[d] && ang(x.p, u.p) < z + T.bom.zasiegRakiet - 1), c = s.length && los(s);
     if (c) { const a = ang(u.p, c.p); startRozkaz(u, 'bom', { p: a < z ? c.p : slerp(u.p, c.p, z / a), atom: 1, misja: 'patA' }); }
   }
   for (const u of bazy) if (u.bom > 0 && u.glow > 0 && !u.q.length && (P.zgranie || (W.t > pl.kiedy && R() < 0.25))) { const c = cel(u, zasiegLotu('lad')); if (c && (!P.zgranie || dolot(u, c.p) >= fala - 60)) startRozkaz(u, 'bom', { p: c.p, atom: 1 }); }
   if (W.alarm > 1 || W.t < pl.kiedy) return;
   for (const f of W.f) if (f.d === d && f.cisza && !moje.some(u => u.fid === f.id && u.rak > 0)) f.cisza = 0;   // rakiety poszly, teraz moga polowac
-  for (const u of silosy) if (u.tryb === 'atak' && u.q.length < 1 && u.rak > 0) { const c = cel(u, 181, [pl.cel]); if (c) rakietaRozkaz(u, c); }
+  for (const u of silosy) if (u.q.length < 1 && u.rak > 0) { const c = cel(u, 181, [pl.cel]); if (c) rakietaRozkaz(u, c); }
   for (const u of moje) if (u.k === 'op' && u.rak > 0 && !u.q.length) { const c = cel(u, T.op.zasiegRakiet); if (c && (!P.zgranie || u.jawny > W.t || dolot(u, c.p) >= fala - 60)) rakietaRozkaz(u, c); }
 }
 
 const Sym = {
-  D, DT, T, FLOTY, ZESTAW, ALARM, KONIEC_PO, POZIOMY, REGIONY, KOLORY, PULAP, SILOS_PRZELACZ, SILOS_ODPAL, WYBUCH, MISJE, SZANSA,
+  D, DT, T, FLOTY, ZESTAW, ALARM, KONIEC_PO, POZIOMY, REGIONY, KOLORY, PULAP, SILOS_ODPAL, WYBUCH, MISJE, SZANSA,
   vec, lonlat, dot, ang, norm, cross, slerp, tangent, offset,
   ladujMape, teren, odleglosci, czasLotu, naMorzu: p => !!nav[komorka(p)], trasa,
-  nowa, wczytaj, krok, mozna, postaw, przenies, cofnij, rozstawReszte, plyn, trybSilosu, przelaczanie, rakietaRozkaz, startRozkaz, lotRozkaz, zasiegLotu, rodzajLotu,
+  nowa, wczytaj, krok, mozna, postaw, przenies, cofnij, rozstawReszte, plyn, rakietaRozkaz, startRozkaz, lotRozkaz, zasiegLotu, rodzajLotu,
   dolot, doStartu, czasPatrolu, przepadna, V_RAKIETY, POLE_R, SKAD, INSTALACJE, byId, flota, statkiFloty, widzi, wynik, glowice,
   get W() { return W; }, zdarzenia() { const e = ev; ev = []; return e; },
 };

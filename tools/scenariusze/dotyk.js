@@ -2,7 +2,7 @@
 module.exports=async x=>{
  const {js,zdj,sl,tel,t,tap,drag,pinch,gdzie,pa,panel,tost,nowa,do:doT}=require('../dotyk.js')(x),wynik=(ok,n,d='')=>console.log(ok?'dobrze':'ZLE   ',n,d===''?'':JSON.stringify(d));
  await tel(390,844);await nowa(5);await js(`document.querySelector('[data-a=auto]').click();Gra.ustawTempo(0)`);await doT(1030);
- await js(`Object.defineProperty(window,'Z',{get:()=>Sym.W.u.filter(u=>u.d===3&&u.k==='silo')});Z.forEach(u=>Sym.trybSilosu(u,'atak'));window.M=Sym.W.m.find(m=>m.n==='Moskwa').p`);await doT(1290);await js(`window.odz=()=>document.querySelector('[data-a=odznacz]')?.click();odz();Gra.lecDo(Sym.vec(29,52));Gra.kam.cd=2.2`);await sl(1500);
+ await js(`Object.defineProperty(window,'Z',{get:()=>Sym.W.u.filter(u=>u.d===3&&u.k==='silo')});window.M=Sym.W.m.find(m=>m.n==='Moskwa').p`);await doT(1290);await js(`window.odz=()=>document.querySelector('[data-a=odznacz]')?.click();odz();Gra.lecDo(Sym.vec(29,52));Gra.kam.cd=2.2`);await sl(1500);
  const rz=p=>js(`Gra.rzut(${p})`),kol=()=>js(`Z.map(u=>u.q.length).join()`),zaz=()=>js(`document.querySelector('#panel h2')?.innerText||''`),gora=()=>js(`Math.round(document.querySelector('#panel').getBoundingClientRect().top)`);
  const s=await rz('Z.find(u=>{const q=Gra.rzut(u.p);return q&&q[0]>60&&q[0]<330&&q[1]>230&&q[1]<620}).p');
  // podwojne stukniecie z przesunieciem 15 px
@@ -23,7 +23,7 @@ module.exports=async x=>{
  // szczypanie na panelu
  const gp=await js(`{const r=document.querySelector('#panel').getBoundingClientRect();[r.x+r.width/2,r.y+r.height/2]}`);await pinch(gp,30,150);wynik(await js('visualViewport.scale')===1,'szczypanie na panelu nie powieksza strony',await js('visualViewport.scale'));
  // przewijanie nie marnuje rakiet
- await js(`for(const u of Sym.W.u)if(u.d!==3){u.rak&&(u.rak=0);u.q&&(u.q=[]);u.bom&&(u.bom=0);u.bomba=0}`);await doT(1700);await js(`Gra.panel()`);await sl(500);
+ await js(`for(const u of Sym.W.u)if(u.d!==3){u.rak&&(u.rak=0);u.q&&(u.q=[]);u.bom&&(u.bom=0);u.glow&&(u.glow=0);u.bomba=0}`);await doT(1700);await js(`Gra.panel()`);await sl(500);
  const rob=async()=>{const q=await gdzie('#panel [data-a="zad:przewin"]');if(!q)return console.log('brak guzika',await panel());await sl(500);await tap(q)};
  await rob();for(let i=0;i<30&&!(await tost()).includes('Ostatnia');i++)await sl(300);const st=await js(`[Sym.W.t|0,Sym.W.stop,Z.reduce((n,u)=>n+u.rak,0)]`);wynik(!st[1]&&st[2]>0&&st[0]>3000,'przewijanie staje, zanim przepadna rakiety',[st,await tost()]);await sl(300);const pt=await panel();wynik(/Przewiń mimo to/.test(pt),'dalej tylko z ostrzezeniem',pt);await zdj('ostatnia');
  // poziomo: nic na siebie nie wchodzi

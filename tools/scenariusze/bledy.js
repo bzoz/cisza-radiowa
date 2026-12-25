@@ -17,11 +17,11 @@ module.exports=async({c,js,zdj,sl})=>{
 
  await js(`{let s=11;Math.random=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff}}`);await na('#wznow');await sl(300);await na('#tempo [data-v="0"]');await js(`{while(Sym.W.alarm>3)Sym.krok();for(let i=0;i<10;i++)Sym.krok()}`);await sl(300);let p=await panel();wynik(!/wroga: \d+ z/.test(p),'F: panel nie zdradza liczby ukrytych silosow');
  await js(`{while(Sym.W.t<1510)Sym.krok()};Gra.lecDo(Sym.vec(15,50))`);await sl(1100);
- const r=await srodek('[data-a="zad:podzial"]');
+ const r=await srodek('[data-a="zad:cele"]');
  // przyciski panelu wedruja, wiec klikamy dwa razy w kilku miejscach zadania
- let zle=0;if(!r)console.log('BRAK zadania podzial');else{const q=await js(`{const q=document.querySelector('[data-a="zad:podzial"]').getBoundingClientRect();[q.x,q.width]}`);for(const u of [.1,.35,.6,.9]){await js(`document.activeElement.blur()`);await kl(q[0]+q[1]*u,r[1],{ile:2});if(await js(`Sym.W.u.some(u=>u.d===3&&u.k==='silo'&&u.tryb!=='obrona')`)){zle++;await js(`for(const u of Sym.W.u)if(u.d===3&&u.k==='silo')u.tryb='obrona'`)}await kd('Escape','Escape',27);await kd('Escape','Escape',27,{up:1});await sl(500)}}
- wynik(r&&!zle,'D: dwuklik na zadaniu nie przelacza silosow',zle);
- await js(`for(const u of Sym.W.u)if(u.d===3&&u.k==='silo')u.tryb='atak'`);await kd('a','KeyA',65);await kd('a','KeyA',65,{up:1});await sl(600);
+ let zle=0;if(!r)console.log('BRAK zadania cele');else{const q=await js(`{const q=document.querySelector('[data-a="zad:cele"]').getBoundingClientRect();[q.x,q.width]}`);for(const u of [.1,.35,.6,.9]){await js(`document.activeElement.blur()`);await kl(q[0]+q[1]*u,r[1],{ile:2});if(await js(`Sym.W.u.some(u=>u.d===3&&u.k==='silo'&&u.q.length)`)){zle++;await js(`for(const u of Sym.W.u)if(u.d===3&&u.k==='silo')u.q=[]`)}await kd('Escape','Escape',27);await kd('Escape','Escape',27,{up:1});await sl(500)}}
+ wynik(r&&!zle,'D: dwuklik na zadaniu nie strzela',zle);
+ await kd('a','KeyA',65);await kd('a','KeyA',65,{up:1});await sl(600);
  const pus=await js(`{let w=null;for(let x=200;x<1240&&!w;x+=20)for(let y=170;y<600&&!w;y+=20){const p=Gra.naWode&&[x,y];if(document.elementFromPoint(x,y).id!=='nakladka')continue;const blisko=[...Sym.W.m,...Sym.W.u].some(o=>{const q=Gra.rzut(o.p);return q&&Math.hypot(q[0]-x,q[1]-y)<60});if(!blisko&&Math.hypot(x-720,y-430)<300)w=p}w}`);
  await kl(...pus,{ile:2});await sl(200);const po2=await cele('silo');await sl(450);await kl(...pus);wynik(po2===0&&await cele('silo')===1,'E: dwuklik w puste pole nie strzela, spokojne potwierdzenie tak',[po2,await cele('silo')]);await z();
  const mia=await js(`Gra.rzut(Sym.W.m.find(m=>m.n==='Moskwa').p)`);await kl(...mia,{shift:1});const s1=await cele('silo');await z();wynik(s1>1&&await cele('silo')===0,'L: cala salwa cofa sie naraz',[s1,await cele('silo')]);
