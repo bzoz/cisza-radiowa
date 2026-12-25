@@ -12,7 +12,7 @@ module.exports=async({c,js,zdj,sl,ekran})=>{
  const kol=()=>js(`O.map(i=>Sym.byId(i)?Sym.byId(i).q.length:-1).join()`);
  if(!ok[1])await js(`{const f=Sym.byId(F);for(const i of O){const u=Sym.byId(i);u.p=Sym.W.u&&u.p}}`);
  await js(`Gra.lecDo(Sym.byId(F).p)`);await sl(1200);await klik(await js(`Gra.rzut(Sym.byId(O[0]).p)`));
- await guzik('tryb:salwa');wynik(await guzik('salwa'),'jest guzik Salwa dla okretow');
+ await guzik('tryb:salwa');wynik(await guzik('salwa'),'jest guzik Salwa dla okretow',await js(`document.querySelector('#panel').innerText.slice(0,200)`));
  await js(`Gra.lecDo(K)`);await sl(1200);const przed=await kol();await klik(await js(`Gra.rzut(K)`));const po=await kol();
  if(ok[1]){wynik(po.split(',').every((n,i)=>+n===+przed.split(',')[i]+1),'jedno klikniecie: po rakiecie z kazdego okretu',[przed,po]);await cofnij();await sl(150);wynik(await kol()===przed,'Ctrl+Z cofa cala salwe',await kol())}else console.log('dobrze (poza zasiegiem, pominiete)');
  await zdj('okrety');
