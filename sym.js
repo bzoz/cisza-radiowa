@@ -238,6 +238,15 @@ function postaw(d, typ, p) {
   FLOTY[typ].s.forEach((k, i) => jednostka(k, d, p.slice(), { fid: f.id, nr: i }));
   szyk(f); return '';
 }
+// Przestawia jednostke bez zdejmowania jej z mapy, wiec tryb, przelaczanie i zapas zostaja. proba: tylko sprawdz.
+function przenies(u, p, proba) {
+  const f = u.fid ? byId(u.fid) : null, typ = f ? f.typ : u.k, z = W.dr[u.d].zapas, wu = W.u, wf = W.f;
+  if (!wu.includes(u)) return 'Tej jednostki już nie ma';
+  W.u = wu.filter(x => f ? x.fid !== f.id : x !== u); W.f = wf.filter(x => x !== f); z[typ]++; const e = mozna(u.d, typ, p); W.u = wu; W.f = wf; z[typ]--;
+  if (e || proba) return e;
+  if (f) { f.p = p.slice(); f.kurs = tangent(p, [0, 1, 0]); szyk(f); for (const x of statkiFloty(f)) x.znany = {}; } else { u.p = p.slice(); u.znany = {}; }
+  return '';
+}
 function cofnij(d) {
   if (W.alarm < 4) return false;
   for (let i = W.u.length - 1; i >= 0; i--) {
@@ -317,13 +326,16 @@ function zasiegLotu(rodzaj, x) {
 }
 // Misje samolotow. k: ktory samolot, atom: leci z glowica, pole: co obejmie po doleceniu [nazwa, stopnie].
 // Rozkaz bez misji (komputer, starsze zapisy) dziala jak dawniej: atom to atak, reszta to patrol.
+const POSCIG = 9;   // tak daleko od punktu patrolu mysliwiec goni samoloty
 const MISJE = {
   atom:  { k: 'bom', n: 'Atak nuklearny', atom: 1, pole: [] },
   patA:  { k: 'bom', n: 'Patrol nuklearny', atom: 1, pole: [['Głowica', T.bom.zasiegRakiet]] },
   patK:  { k: 'bom', n: 'Patrol konwencjonalny', pole: [['Atak na okręty', T.bom.bron]] },
-  mys:   { k: 'mys', n: 'Patrol myśliwców', pole: [['Przechwytuje', 9], ['Widzi', T.mys.radar]] },
+  mys:   { k: 'mys', n: 'Patrol myśliwców', pole: [['Przechwytuje', POSCIG], ['Widzi', T.mys.radar]] },
   zwiad: { k: 'mys', n: 'Zwiad', pole: [['Widzi', T.mys.radar]] },
 };
+// Ile sekund samolot pokrazy nad punktem odleglym o d stopni od lotniska, zanim zawroci
+const czasPatrolu = (k, d) => Math.max(0, (T[k].paliwo - ZAPAS - 2 * d) / T[k].v);
 const rodzajLotu = (k, cel) => k === 'mys' ? 'mys' : cel.misja === 'patA' ? 'punkt' : cel.atom ? 'lad' : cel.uid ? 'okret' : 'punkt';
 // cel: {p, uid?} ; dla silosow i okretow podwodnych kolejkuje rakiete
 function rakietaRozkaz(u, cel) {
@@ -344,7 +356,7 @@ function doStartu(u, o) {
   if (W.alarm === 1 || o.k !== 'bom' || !o.atom) return 0;
   return Math.max(0, ALARM[1] - W.t - Math.max(0, ang(u.p, o.p) - (o.misja === 'patA' ? 0 : T.bom.zasiegRakiet)) / T.bom.v);
 }
-function lotRozkaz(u, cel) { u.cel = cel.p.slice(); u.uid = cel.uid || 0; u.atom = cel.atom && u.bomba ? 1 : 0; u.misja = cel.misja || ''; u.powrot = 0; return ''; }
+function lotRozkaz(u, cel) { u.cel = cel.p.slice(); u.uid = cel.uid || 0; u.atom = cel.atom && u.bomba ? 1 : 0; u.misja = cel.misja || ''; u.punkt = 0; u.powrot = 0; return ''; }
 // Patrol nuklearny: najcenniejszy znany cel w kole wokol punktu patrolu. Miast nie rusza, nie strzela obok swoich ani drugi raz w to samo.
 const WAGA = { silo: 4, baza: 3, lot: 3, op: 2, kr: 2, radar: 1 };
 function celPatrolu(u) {
@@ -489,7 +501,8 @@ function krokLotu(u, t) {
   if (u.paliwo <= 0) { u.hp = 0; zglos('strata', u.p.slice(), T[u.k].n + ': brak paliwa', { d: u.d, k: u.k }); return; }
   const cel = u.uid ? byId(u.uid) : null;
   if (u.uid && (!cel || cel.hp <= 0)) { u.uid = 0; if (u.k === 'bom' && (u.misja === 'atom' || (!u.atom && !u.misja))) u.powrot = 1; }   // celu juz nie ma: glowica wraca do bazy
-  if (cel && widzi(u.d, cel)) u.cel = cel.p.slice();
+  if (u.punkt && (!u.uid || !cel || !widzi(u.d, cel) || ang(cel.p, u.punkt) > POSCIG + 3)) { u.uid = 0; u.cel = u.punkt; u.punkt = 0; }   // koniec poscigu: z powrotem na punkt patrolu
+  else if (cel && widzi(u.d, cel)) u.cel = cel.p.slice();
   // Sprawdzanie paliwa na powrot, co sekunde
   if (!u.powrot && Math.abs(W.t % 1) < DT / 2) { const l = lotnisko(u); if (l && ang(l.p, u.p) + ZAPAS > u.paliwo) u.powrot = 1; }
   if (u.powrot) {
@@ -513,7 +526,7 @@ function krokLotu(u, t) {
     const c = cel && widzi(u.d, cel) && SZANSA[u.k][cel.k] && ang(cel.p, u.p) < t.bron ? cel : najblizszyWrog(u, t.bron);
     if (c) strzel(u, c); else {
       u.cd = 1 + R();
-      if (u.k === 'mys' && !u.uid && !u.powrot && u.misja !== 'zwiad') { const g = najblizszyWrog(u, 9, x => T[x.k].lata); if (g) u.uid = g.id; }
+      if (u.k === 'mys' && !u.uid && !u.powrot && u.misja !== 'zwiad') { const g = najblizszyWrog(u, POSCIG, x => T[x.k].lata && ang(x.p, u.cel) < POSCIG); if (g) { u.uid = g.id; u.punkt = u.cel; } }
     }
   }
 }
@@ -662,8 +675,8 @@ const Sym = {
   D, DT, T, FLOTY, ZESTAW, ALARM, KONIEC_PO, POZIOMY, REGIONY, KOLORY, PULAP, SILOS_PRZELACZ, SILOS_ODPAL, WYBUCH, MISJE, SZANSA,
   vec, lonlat, dot, ang, norm, cross, slerp, tangent, offset,
   ladujMape, teren, odleglosci, czasLotu, naMorzu: p => !!nav[komorka(p)], trasa,
-  nowa, wczytaj, krok, mozna, postaw, cofnij, rozstawReszte, plyn, trybSilosu, przelaczanie, rakietaRozkaz, startRozkaz, lotRozkaz, zasiegLotu, rodzajLotu,
-  dolot, doStartu, przepadna, V_RAKIETY, POLE_R, SKAD, INSTALACJE, byId, flota, statkiFloty, widzi, wynik, glowice,
+  nowa, wczytaj, krok, mozna, postaw, przenies, cofnij, rozstawReszte, plyn, trybSilosu, przelaczanie, rakietaRozkaz, startRozkaz, lotRozkaz, zasiegLotu, rodzajLotu,
+  dolot, doStartu, czasPatrolu, przepadna, V_RAKIETY, POLE_R, SKAD, INSTALACJE, byId, flota, statkiFloty, widzi, wynik, glowice,
   get W() { return W; }, zdarzenia() { const e = ev; ev = []; return e; },
 };
 root.Sym = Sym;

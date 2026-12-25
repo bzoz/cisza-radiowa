@@ -156,7 +156,7 @@ if(c.a<.01)discard;gl_FragColor=c;}` }));
   m.frustumCulled = false; scena.add(m);
 }
 // Wybuch jadrowy: biala kula wbita w globus. Jej promien to promien razenia z sym.js, wiec co zakryje, to trafila.
-const MAXK = 300, KULA_TRWA = 5.5, KULA_R = 2 * Math.sin(S.WYBUCH * S.D / 2), kule = {};
+const MAXK = 300, KULA_TRWA = 5.5, KULA_R = 2 * Math.sin(S.WYBUCH * S.D / 2), kule = {}; let widacKule = [];   // widoczne kule, zeby podpisy je omijaly
 {
   const k = new THREE.SphereGeometry(1, 40, 28), g = new THREE.InstancedBufferGeometry(); g.setIndex(k.index); g.setAttribute('position', k.attributes.position);
   for (const [n, w] of [['iP', 3], ['iE', 2]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAXK * w), w); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); kule[n] = a; }
@@ -169,12 +169,13 @@ const MAXK = 300, KULA_TRWA = 5.5, KULA_R = 2 * Math.sin(S.WYBUCH * S.D / 2), ku
 function rysujKule(p, wiek) {   // wiek w sekundach rzeczywistych: rosnie, stoi, blednie
   const i = kule.n; if (wiek < 0 || wiek >= KULA_TRWA || i >= MAXK) return; kule.n++;
   const x = 1 - Math.min(1, wiek / .6), z = Math.max(0, (wiek - 2) / (KULA_TRWA - 2));
+  if (z < .7) widacKule.push(p);
   kule.iP.array.set(p, i * 3); kule.iE.array.set([KULA_R * (cichy ? 1 : 1 - x * x * x), (1 - z) * (cichy ? Math.min(1, wiek / .8) : 1)], i * 2);
 }
 const TRWA = [0, 1.6, 1, .9], POMARANCZ = [1, .6, .3]; let efekty = [], poczatek = new WeakMap();
 function efekt(rodz, p, R, k, h) { efekty.push({ rodz, p, R, k: k || POMARANCZ, h: h || 0, t: performance.now() }); if (efekty.length > 250) efekty.shift(); }
 function rysujWybuchy(teraz) {
-  let i = 0; kule.n = 0; const daj = (p, wiek, R, rodz, h, k) => { if (i >= MAXW) return; wyb.iP.array.set(p, i * 3); wyb.iE.array.set([wiek, R, rodz, h], i * 4); wyb.iB.array.set(k, i * 3); i++; };
+  let i = 0; kule.n = 0; widacKule = []; const daj = (p, wiek, R, rodz, h, k) => { if (i >= MAXW) return; wyb.iP.array.set(p, i * 3); wyb.iE.array.set([wiek, R, rodz, h], i * 4); wyb.iB.array.set(k, i * 3); i++; };
   if (film) wybuchyFilmu(daj); else for (const w of S.W.w) {
     let t0 = poczatek.get(w); if (t0 === undefined) poczatek.set(w, t0 = S.W.t - w.t < 8 ? teraz : -1e9);
     rysujKule(w.p, (teraz - t0) / 1000);
@@ -248,6 +249,7 @@ function rogi(x, y, r, k, gr) {
 function napis(t, x, y, k, px, wag) {
   c2.font = `${wag || 600} ${px || 15}px "Barlow Condensed",sans-serif`; c2.lineWidth = 4; c2.lineJoin = 'round'; c2.strokeStyle = 'rgba(8,17,19,.85)'; c2.strokeText(t, x, y); c2.fillStyle = k; c2.fillText(t, x, y);
 }
+let kuleE = [], promienKuli = 0, podpisy = [];   // prostokaty kul i podpisow na ekranie; podpisy czyta test
 let wiazka = 1, ekran = [], dymki = [], zakryte = [], zajete = [], strzalki = [];
 const koliduje = (b, lista) => lista.some(z => b[0] < z[2] && b[2] > z[0] && b[1] < z[3] && b[3] > z[1]);
 // Podpis na okregu zasiegu: pierwsze wolne miejsce, szukane od strony st (radiany, 1.57 to polnoc)
@@ -351,13 +353,15 @@ function rysuj() {
     const m = r.d === gracz; if (!m && !koniec && !S.widzi(gracz, r)) continue;
     const zle = grozneId.has(r.id);
     luk(r.a, r.b, r.h, Math.max(0, r.s - (m ? .5 : zle ? .3 : .22)), r.s, zle ? 2.4 : 1.6, KOL3[r.d], .95, 1);
-    if (m && (naCelu(r.b) || r.id === pierwsza)) luk(r.a, r.b, r.h, r.s, 1, .8, KOL3[r.d], .5, 0, 30); else if (zle) luk(r.a, r.b, r.h, r.s, 1, .9, CZERW, .5, 0, 40);
+    if (m && (naCelu(r.b) || r.id === pierwsza)) luk(r.a, r.b, r.h, r.s, 1, .8, KOL3[r.d], .5, 0, 30); else if (zle && toryZle.has(r.id)) luk(r.a, r.b, r.h, r.s, 1, .9, CZERW, .5, 0, 40);
     const q = rzut(r.p, r.alt); if (!naEkranie(q, 20)) continue;
     ikona('rakieta', q[0], q[1], (zle ? 7 : 5.4) * skala, kursRakiety(r, r.s, q), m ? '#fff6de' : KOLORY[r.d], true);
     ekran.push({ x: q[0], y: q[1], rak: r, w: 5, r: 7 * skala });
   }
   if (!koniec) for (const s of W.s) { const c = S.byId(s.uid), x = Math.min(1, (W.t - s.t0) / s.dur); if (s.d === gracz || koniec || (c && S.widzi(gracz, c) && c.d === gracz)) luk(s.a, c && c.p ? c.p : s.b, .015, Math.max(0, x - .4), x, 1.7, mieszaj(KOL3[s.d], BIEL, .5), 1, 1); }
   rysujWybuchy(teraz);
+  promienKuli = S.WYBUCH * S.D * SH / 2 / Math.tan(18 * S.D) * blisko; kuleE = [];
+  for (const p of widacKule) { const q = rzut(p), r = promienKuli * .9; if (naEkranie(q, 60)) { const b = [q[0] - r, q[1] - r, q[0] + r, q[1] + r]; kuleE.push(b); zajete.push(b); } }
 
   // Wraki: puste, przekreslone, bledna przez dwie minuty gry
   if (W.wraki) for (const x of W.wraki) {
@@ -403,9 +407,10 @@ function rysuj() {
     const q = rzut(g.p); if (!naEkranie(q, -8)) continue; rogi(q[0], q[1], rg + puls, '#ff6a55', 2.2); odl.push({ q, n: g.n, ile: g.ile, t: g.t });
   }
   const napisane = [], pilne = []; c2.textAlign = 'center';
+  odl.sort((a, b) => a.t - b.t); odl.length = Math.min(odl.length, waski() ? 3 : 6);   // reszta ma same ramki, komplet jest na pasku zagrozenia
   for (const o of odl) {
     const t = `${o.n} ${mmss(o.t - W.t)}${o.ile > 1 ? ` (${o.ile}×)` : ''}`; c2.font = '700 15px "Barlow Condensed",sans-serif'; const s = c2.measureText(t).width / 2 + 3, [x, y] = o.q;
-    for (const [a, b] of [[x, y + rg + 15], [x, y - rg - 6], [x + rg + s + 3, y + 5], [x - rg - s - 3, y + 5], [x, y + rg + 33], [x, y - rg - 24], [x + s, y + rg + 15], [x - s, y + rg + 15], [x + s, y - rg - 6], [x - s, y - rg - 6]]) { const k = [a - s, b - 13, a + s, b + 4]; if (koliduje(k, napisane) || koliduje(k, zakryte)) continue; if (a - s < 2 || a + s > SW - 2) continue; pilne.push([t, a, b]); napisane.push(k); zajete.push(k); const i = napisy.findIndex(z => z.n === o.n); if (i >= 0) napisy.splice(i, 1); break; }
+    for (const [a, b] of [[x, y + rg + 15], [x, y - rg - 6], [x + rg + s + 3, y + 5], [x - rg - s - 3, y + 5], [x, y + rg + 33], [x, y - rg - 24], [x + s, y + rg + 15], [x - s, y + rg + 15], [x + s, y - rg - 6], [x - s, y - rg - 6], [x, y + promienKuli + 17], [x, y - promienKuli - 6], [x + promienKuli + s + 4, y + 5], [x - promienKuli - s - 4, y + 5]]) { const k = [a - s, b - 13, a + s, b + 4]; if (koliduje(k, napisane) || koliduje(k, zakryte) || koliduje(k, kuleE)) continue; if (a - s < 2 || a + s > SW - 2) continue; pilne.push([t, a, b]); napisane.push(k); zajete.push(k); const i = napisy.findIndex(z => z.n === o.n); if (i >= 0) napisy.splice(i, 1); break; }
   }
   rysujStrzalki(teraz);
 
@@ -435,13 +440,14 @@ function rysuj() {
 // Podpisy trafien i nazwy miast, bez nachodzenia na siebie
 function rysujDymki(teraz, skala, napisy, napisane) {
   dymki = dymki.filter(d => teraz - d.t < 4200);
-  const dz = []; const doNapisu = [];
+  const dz = []; const doNapisu = []; podpisy = napisane.slice(); let ofiar = 0;
   for (const d of dymki.slice().sort((a, b) => (b.w || 0) - (a.w || 0))) {
     const q = rzut(d.p); if (!naEkranie(q, 0)) continue; c2.font = '700 18px "Barlow Condensed",sans-serif'; const pw = c2.measureText(d.n).width / 2 + 8;
     const a = (teraz - d.t) / 4200, x = Math.max(pw, Math.min(SW - pw, q[0])); const od = d.w ? Math.max(24 * Math.sqrt(skala), S.WYBUCH * S.D * SH / 2 / Math.tan(18 * S.D) / (kam.d - 1) + 8) : 24 * Math.sqrt(skala); let y = q[1] - od - (cichy || !d.w ? 0 : a * 16);
+    if (d.w && ofiar >= (waski() ? 2 : 3)) continue;
     if (d.w) {   // nad wybuchem, a gdy tam jest panel: pod wybuchem albo tuz pod gornym paskiem
-      const pasek = zakryte.filter(z => z[1] < SH / 3 && x + pw > z[0] && x - pw < z[2] && q[1] < z[3] + 50).map(z => z[3]), y1 = [y, q[1] + od + 14, pasek.length ? Math.max(...pasek) + 24 : y].find(y => y > 24 && !koliduje([x - pw, y - 17, x + pw, y + 6], zakryte) && !koliduje([x - pw, y - 17, x + pw, y + 6], dz) && !koliduje([x - pw, y - 17, x + pw, y + 6], napisane));
-      if (y1 === undefined) continue; y = y1; dz.push([x - pw, y - 18, x + pw, y + 7]); zajete.push([x - pw, y - 16, x + pw, y + 4]); }
+      const pasek = zakryte.filter(z => z[1] < SH / 3 && x + pw > z[0] && x - pw < z[2] && q[1] < z[3] + 50).map(z => z[3]), y1 = [y, q[1] + od + 14, pasek.length ? Math.max(...pasek) + 24 : y].find(y => y > 24 && !koliduje([x - pw, y - 17, x + pw, y + 6], zakryte) && !koliduje([x - pw, y - 17, x + pw, y + 6], dz) && !koliduje([x - pw, y - 17, x + pw, y + 6], napisane) && !koliduje([x - pw, y - 17, x + pw, y + 6], kuleE));
+      if (y1 === undefined) continue; y = y1; ofiar++; podpisy.push([x - pw + 1, y - 17, x + pw - 1, y + 6]); dz.push([x - pw, y - 18, x + pw, y + 7]); zajete.push([x - pw, y - 16, x + pw, y + 4]); }
     doNapisu.push([d.n, x, y, 1 - a * a * a, d.w]);
   }
   c2.textAlign = 'left'; etykiety(napisy, zajete); c2.textAlign = 'center';
@@ -499,7 +505,9 @@ let ost = 0, uiT = 0, zapT = 0;
 function klatka(t) {
   requestAnimationFrame(klatka);
   const dt = Math.min(.1, (t - ost) / 1000); ost = t;
-  if (gra && !S.W.stop && tempo) {
+  if (gra && !S.W.stop && przewija) {   // az ktos strzeli albo skonczy sie wojna
+    const k0 = performance.now(); while (przewija && performance.now() - k0 < 24) { S.krok(); if (S.W.r.length || S.W.stop) { const v = przewija; if (S.W.stop) przewija = 0; else ustawTempo(v); } }
+  } else if (gra && !S.W.stop && tempo) {
     acc = Math.min(acc + dt * tempo, 4); const k0 = performance.now();
     while (acc >= S.DT) { S.krok(); acc -= S.DT; if (performance.now() - k0 > 22) { acc = 0; break; } }
   }
@@ -551,12 +559,13 @@ function zdarzenia() {
   for (const e of S.zdarzenia()) {
     if (e.typ === 'alarm') { if (e.a === 1) zadOd = performance.now(); const br = Object.entries(e.reszta || {}).filter(z => z[1] > 0).map(([k, n]) => `${(KROTKIE[k] || T[k].n).toLowerCase()} (${n})`).join(', '); if (br) wpis('reszta', gracz, null, { co: 'Komputer dostawił za ciebie: ' + br }); tost(['', 'Alarm 1. Broń jądrowa odblokowana', 'Alarm 2. Możesz wskazywać cele silosom i okrętom podwodnym', 'Alarm 3. Okręty i samoloty mogą strzelać.' + (br ? ' Komputer dostawił za ciebie: ' + br : ''), 'Alarm 4. Radary działają, floty mogą ruszyć'][e.a], null, br ? 6500 : 0); if (e.a <= 3 && stawiam) stawiam = ''; dzw('alarm'); }
     else if (e.typ === 'wybuch') {
+      S.W.ostRuch = S.W.t;
       const nasze = e.d === gracz || e.dm === gracz, n = e.tekst.split(':')[0], teraz = performance.now();
       if (nasze && e.tekst && e.ofiary > .3) { const d = dymki.find(d => d.co === n && teraz - d.t < 2500); if (d) { d.mln += e.ofiary; d.n = `${n}: ${mln(d.mln)} mln ofiar`; d.t = teraz; } else dymki.push({ p: e.p, n: e.tekst, co: n, mln: e.ofiary, t: teraz, w: e.ofiary }); wpis('w' + n + e.d, e.d, e.p, { co: n, mln: e.ofiary, nasz: e.dm === gracz, waz: e.dm === gracz }); }
       if (e.dm === gracz && e.ofiary > .1) { const c = ciosyU.find(c => c.n === n && teraz - c.t < 3000); if (c) { c.mln += e.ofiary; c.t = teraz; } else ciosyU.unshift({ p: e.p, n, mln: e.ofiary, t: teraz }); }
       dzw('wybuch');
     }
-    else if (e.typ === 'start') { stat(e.d).st++; efekt(1, e.p, e.zr === 'silo' ? .05 : .034, mieszaj(KOL3[e.d], BIEL, .25)); if (e.d !== gracz) { if (!(S.W.t - ostStart[e.d] < 120)) wpis('s' + e.d, e.d, e.p, { co: 'Start rakiet: ' + REGIONY[e.d] }).waz = stat(e.d).st === 1; ostStart[e.d] = S.W.t; } dzw(e.d === gracz ? 'start' : 'obcy'); }
+    else if (e.typ === 'start') { S.W.ostRuch = S.W.t; stat(e.d).st++; efekt(1, e.p, e.zr === 'silo' ? .05 : .034, mieszaj(KOL3[e.d], BIEL, .25)); if (e.d !== gracz) { if (!(S.W.t - ostStart[e.d] < 120)) wpis('s' + e.d, e.d, e.p, { co: 'Start rakiet: ' + REGIONY[e.d] }).waz = stat(e.d).st === 1; ostStart[e.d] = S.W.t; } dzw(e.d === gracz ? 'start' : 'obcy'); }
     else if (e.typ === 'strata') {
       const paliwo = e.tekst !== T[e.k].n, ja = e.d === gracz; if (!ja && !((e.wid >> gracz) & 1)) continue;      // wroga strate widac tylko w zasiegu radaru
       if (!T[e.k].lata) (S.W.wraki || (S.W.wraki = [])).push({ p: e.p, d: e.d, k: e.k, t: S.W.t });   /* wraki samolotow zasypywaly mape */ if (!paliwo) efekt(2, e.p, T[e.k].naziemny ? .02 : .03, null, T[e.k].lata ? .012 : 0);
@@ -582,18 +591,19 @@ function trafienia() {
   if (S.W.wraki && S.W.wraki.length && S.W.t - S.W.wraki[0].t > 120) S.W.wraki = S.W.wraki.filter(x => S.W.t - x.t < 120);
 }
 // Rakiety, ktore widzimy i ktore spadna na nasze miasto albo jednostke; do tego wlasne wskazane cele
-let grozne = [], grozneId = new Set(), cele = [], pierwsza = 0;
+let grozne = [], grozneId = new Set(), toryZle = new Set(), cele = [], pierwsza = 0;
 function licz() {
   const W = S.W, g = new Map(); grozneId = new Set(); cele = []; pierwsza = 0; let naj = 1e9;
   if (!W.stop) for (const r of W.r) {
     if (r.d === gracz) { const t = r.t0 + r.dur; doCeli(r.b, t); if (t < naj) { naj = t; pierwsza = r.id; } continue; }
-    if (!S.widzi(gracz, r)) continue; let n = '', b = 2.2, p = r.b;
+    if (!S.widzi(gracz, r)) continue; let n = '', b = S.WYBUCH, p = r.b;
     for (const m of W.m) if (m.d === gracz && m.pop > .1) { const d = S.ang(m.p, r.b); if (d < b) { b = d; n = m.n; p = m.p; } }
-    if (!n) for (const u of W.u) if (u.d === gracz && !T[u.k].lata && S.ang(u.p, r.b) < (T[u.k].naziemny ? 1.2 : 1.6)) { n = T[u.k].n; p = u.p; break; }
+    if (!n) for (const u of W.u) if (u.d === gracz && !T[u.k].lata && S.ang(u.p, r.b) < S.WYBUCH) { n = T[u.k].n; p = u.p; break; }
     if (!n) continue; grozneId.add(r.id); const t = r.t0 + r.dur, kl = n + (n === '' ? '' : Math.round(p[0] * 50) + ',' + Math.round(p[2] * 50)), x = g.get(kl);
     if (x) { x.ile++; x.t = Math.min(x.t, t); } else g.set(kl, { n, p, t, ile: 1 });
   }
   if (!W.stop) for (const u of W.u) if (u.d === gracz) for (const o of u.q) if (!o.k) doCeli(o.p);
+  toryZle = new Set(W.r.filter(r => grozneId.has(r.id)).sort((a, b) => a.t0 + a.dur - b.t0 - b.dur).slice(0, 8).map(r => r.id));   // dalszy tor tylko dla najblizszych uderzen
   grozne = [...g.values()].sort((a, b) => a.t - b.t); zwolnij();
 }
 // Raz na partie: pierwsza widoczna rakieta lecaca na gracza spowalnia gre do 5x
@@ -639,19 +649,20 @@ addEventListener('pointerdown', e => { dotyk = e.pointerType !== 'mouse'; }, tru
 // celuje: { co, u, cele, tryb, p0 }. Podglad liczy najedz(), tak samo jak przy najechaniu myszka.
 let celuje = null;
 function chwyt(x, y, r, palec) {
-  const W = S.W; if (!gra || film || W.stop) return null; const w = wybrane(), blisko = p => { const q = p && rzut(p); return q && Math.hypot(q[0] - x, q[1] - y) < r; };
+  const W = S.W; if (!gra || film || W.stop) return null; const w = wybrane(), rc = palec ? 14 : r, blisko = p => { const q = p && rzut(p); return q && Math.hypot(q[0] - x, q[1] - y) < rc; };
   if (!stawiam && w.length) {
     const wsk = w.flatMap(u => u.q.filter(o => blisko(o.p)).map(o => [u, o])); if (wsk.length) return { cele: wsk.filter(([, o]) => S.ang(o.p, wsk[0][1].p) < .4) };
     const f = S.byId(floZ); if (f && f.droga.length && blisko(f.droga[f.droga.length - 1])) return { tryb: 'ruch' };
     if (!f && T[w[0].k].lata && !w[0].powrot && blisko(w[0].cel)) return {};
   }
   const e = kandydaci(x, y, r, w).find(e => e.u && e.u.d === gracz); if (!e) return null; const u = e.u, f = S.flota(u), wyb = zazn.includes(u.id) || (f && f.id === floZ);
+  if (palec && !wyb) return null;   // palcem tylko zaznaczona, bo inaczej przesuwanie mapy ruszaloby jednostki
   if (W.alarm >= 4 && !T[u.k].lata && !plynela(f) && (!f || W.alarm > 4)) return { przestaw: u };
-  if ((palec && !wyb) || stawiam) return null;
+  if (stawiam) return null;
   return f || u.mys !== undefined || T[u.k].lata || (u.k === 'silo' && u.tryb === 'atak') ? { u, wyb } : null;
 }
 function zacznijCelowac(c) {
-  if (c.przestaw) { const u = c.przestaw, f = S.flota(u); c.p0 = (f || u).p.slice(); c.byl = stawiam; c.typ = f ? f.typ : u.k; historia = []; zdejmij(u); stawiam = c.typ; info = null; liczKropki(); }
+  if (c.przestaw) { const u = c.przestaw, f = S.flota(u); c.p0 = (f || u).p.slice(); c.byl = stawiam; c.typ = f ? f.typ : u.k; stawiam = c.typ; info = null; celuje = c; liczKropki(); }
   else if (c.u && !c.wyb) zaznacz(c.u);
   celuje = c; panel();
 }
@@ -661,10 +672,15 @@ function skonczCelowac(zrob, x, y) {
   if (zrob) { mysz = [x, y]; najedz(performance.now(), true); }
   const h = hov; celuje = null;
   if (c.typ) {
-    if (zrob) blad = h && h.p ? S.postaw(gracz, c.typ, h.p) : 'Poza globusem';
-    if (c.p0) { if (!zrob || blad) S.postaw(gracz, c.typ, c.p0); stawiam = c.byl; } else if (zrob && !blad && !S.W.dr[gracz].zapas[c.typ]) stawiam = '';
+    const u = c.przestaw, f = u && S.flota(u); if (zrob) blad = !h || !h.p ? 'Poza globusem' : u ? S.przenies(u, h.p) : S.postaw(gracz, c.typ, h.p);
+    if (u) {
+      stawiam = S.W.alarm < 4 ? '' : c.byl; const n = stawiane.length;
+      if (zrob && !blad) { zapamietaj('przestawienie', () => S.W.alarm >= 4 && S.byId(u.id) === u && !plynela(f) && stawiane.length === n, () => { const b = S.przenies(u, c.p0); if (b) tost(b); }); historia[historia.length - 1].przen = 1; }
+    } else if (zrob && !blad && !S.W.dr[gracz].zapas[c.typ]) stawiam = '';
     if (!c.p0 && zrob && !blad) stawiane.push([S.W.u[S.W.u.length - 1].id]);
     liczKropki(); if (zrob && !blad) ruszona = false;
+  } else if (zrob && h && h.z && h.p && h.z.pusty && !h.z.blad) {   // glowica w puste miejsce: jak przy klikaniu, trzeba potwierdzic
+    if (c.cele) tost('Tu nic nie ma, cel zostaje na miejscu', [x, y]); else { pusty = { x, y, t: performance.now() }; tost('Tu nic nie ma. Kliknij to miejsce, żeby mimo to strzelić', [x, y]); zrob = false; }
   } else if (zrob && h && h.z && h.p) {
     blad = h.z.blad || h.z.rob(); const uw = !blad && (h.z.uwaga || (h.z.ruch && strataCelow(h.z.ruch, h.z.ruch.droga))); if (uw) tost(uw, [x, y]); licz();
   }
@@ -786,7 +802,7 @@ function razem(n, fn) { const stare = historia; historia = []; const w = fn(), g
 function zdejmij(u) { const i = S.W.u.indexOf(u); S.W.u.push(S.W.u.splice(i, 1)[0]); S.cofnij(gracz); zazn = []; floZ = 0; liczKropki(); }
 // Skrot klawiszowy zdejmuje jednostki tylko przed uruchomieniem zegara, potem cofa wylacznie rozkazy
 function cofnij() {
-  if (S.W.stop) return; const h = ostatni(), u = S.W.t === 0 && (stawiam || !h) && doZdjecia();
+  if (S.W.stop) return; const h = ostatni(), u = S.W.t === 0 && ((stawiam && !(h && h.przen)) || !h) && doZdjecia();
   if (u) zdejmijGrupe(); else if (h) { historia.pop(); h.wroc(); } else return tost('Nie ma czego cofnąć');
   dzw('klik'); panel();
 }
@@ -836,9 +852,12 @@ function celMisji(mi, p, e) {
 function opisMisji(mi, cel, e, od) {
   const u = od[0], naziem = e && ((e.m && e.m.d !== gracz) || (e.u && e.u.d !== gracz && T[e.u.k].naziemny)), cz = u.mys !== undefined ? S.doStartu(u, { k: 'bom', p: cel.p, atom: cel.atom, misja: mi }) : 0;
   const n = mi === 'atom' ? 'Atak nuklearny' : mi === 'patA' ? `Patrol nuklearny, odpali do instalacji i okrętów w promieniu ${km(T.bom.zasiegRakiet)}` : mi === 'patK' ? cel.uid ? 'Zaatakuj ten okręt bez głowicy' : 'Patrol konwencjonalny, atakuje okręty' : mi === 'zwiad' ? 'Zwiad: dolot i powrót' : cel.uid ? 'Przechwyć ten cel' : 'Patrol myśliwców';
-  return { n: n + (cz > 1 ? `. Start za ${mmss(cz)}, żeby dolecieć na alarm 1` : ''), uwaga: mi === 'patK' && naziem ? 'Bez głowicy nie uszkodzi miasta ani instalacji' : mi === 'atom' && S.W.alarm === 1 ? uwagaCzas(od, cel.p) : '' };
+  const kr = mi === 'atom' || mi === 'zwiad' || cel.uid || u.mys === undefined ? 0 : S.czasPatrolu(MISJE[mi].k, S.ang(u.p, cel.p));
+  return { n: n + (kr ? `. Pokrąży ${kr < 60 ? 'krócej niż minutę' : Math.round(kr / 60) + ' min'}` : '') + (cz > 1 ? `. Start za ${mmss(cz)}, żeby dolecieć na alarm 1` : ''), uwaga: mi === 'patK' && naziem ? 'Bez głowicy nie uszkodzi miasta ani instalacji' : mi === 'atom' && S.W.alarm === 1 ? uwagaCzas(od, cel.p) : '' };
 }
 // Przeciagniecie wskazanego juz celu: l to pary [jednostka, rozkaz z kolejki]
+// Rakieta leci w punkt, a okret plynie dalej
+function uwagaOkret(u, x, p) { return x && x.fid && (S.dolot(u, p) - S.W.t) * FLOTY[S.byId(x.fid).typ].v * S.W.statki > S.WYBUCH ? 'Okręt może do tego czasu odpłynąć' : ''; }
 function zamiarCelu(l, p, e) {
   if (e && e.m && e.m.d === gracz && l.some(([, o]) => !o.k || o.misja === 'atom')) return { blad: 'To twoje miasto' };
   const nowe = []; let blad = '';
@@ -849,7 +868,7 @@ function zamiarCelu(l, p, e) {
   }
   if (!nowe.length) return { blad: blad || 'Ten rozkaz już ruszył' };
   const o = l[0][1], mi = o.k && (o.misja || 'mys');
-  return { n: 'Przesuń cel tutaj', od: nowe.map(x => x[0]), rakieta: !o.k || mi === 'atom', pole: mi ? MISJE[mi].pole : [], rob: () => { nowe.forEach(([u, , n]) => u.q = n); zapamietaj('przesunięty cel', () => nowe.every(([u, , n]) => S.byId(u.id) === u && u.q === n && n.length === nowe.find(x => x[0] === u)[1].length), () => nowe.forEach(([u, s]) => u.q = s)); return ''; } };
+  return { n: 'Przesuń cel tutaj', od: nowe.map(x => x[0]), rakieta: !o.k || mi === 'atom', pusty: !e && (!o.k || mi === 'atom'), pole: mi ? MISJE[mi].pole : [], rob: () => { nowe.forEach(([u, , n]) => u.q = n); zapamietaj('przesunięty cel', () => nowe.every(([u, , n]) => S.byId(u.id) === u && u.q === n && n.length === nowe.find(x => x[0] === u)[1].length), () => nowe.forEach(([u, s]) => u.q = s)); return ''; } };
 }
 function zamiar(w, p, e, kazdy, tr) {
   const wrogi = e && e.u && e.wid && e.u.d !== gracz ? e.u : null, ladowy = (e && e.m && e.m.d !== gracz) || (e && e.u && T[e.u.k].naziemny), u = w[0], f = S.byId(floZ);
@@ -858,17 +877,19 @@ function zamiar(w, p, e, kazdy, tr) {
   const mi = u.k === 'silo' || tr === 'salwa' ? '' : misjaU(u);
   if (e && e.m && e.m.d === gracz && (!mi || mi === 'atom')) return { blad: 'To twoje miasto' };
   if (u.k === 'silo' || (f && tr === 'salwa')) {
-    let a = w; const strzal = x => S.rakietaRozkaz(x, cel); if (u.k !== 'silo') kazdy = false;
+    let a = w; const strzal = x => S.rakietaRozkaz(x, cel); 
     if (u.k === 'silo') { a = w.filter(x => x.tryb === 'atak'); if (!a.length) return { blad: 'Silos jest w trybie obrony. Najpierw przełącz go na atak' }; } else { const z = a.filter(x => S.ang(x.p, p) <= T.op.zasiegRakiet); if (!z.length) return { blad: `Cel poza zasięgiem ${km(T.op.zasiegRakiet)}` }; a = z; }
     const wol = a.filter(x => x.rak > x.q.length), zd = wol.filter(x => naCzas(x, p)), od = kazdy ? wol : [wolny(zd.length ? zd : a, x => x.rak - x.q.length - x.cd / 1000)], b = proba(od[0] || a[0], strzal); if (b) return { blad: b };
-    return { n: (od.length > 1 ? `Wyceluj ${rakiet(od.length)}` : 'Wyceluj rakietę') + `, lot ${mmss(S.czasLotu(S.ang(od[0].p, p)))}`, od, rakieta: 1, pusty: !e, uwaga: uwagaCzas(od, p), rob: () => razem(rakiet(od.length) + ', ' + kto, () => { let b = ''; for (const x of od) b = dodaj(x, strzal, kto) || b; return b; }) };
+    return { n: (od.length > 1 ? `Wyceluj ${rakiet(od.length)}` : 'Wyceluj rakietę') + `, lot ${mmss(S.czasLotu(S.ang(od[0].p, p)))}`, od, rakieta: 1, pusty: !e, uwaga: uwagaCzas(od, p) || uwagaOkret(od[0], wrogi, p), rob: () => razem(rakiet(od.length) + ', ' + kto, () => { let b = ''; for (const x of od) b = dodaj(x, strzal, kto) || b; return b; }) };
   }
   if (u.mys !== undefined) {
     const k = MISJE[mi].k, cel = celMisji(mi, p, e), start = x => S.startRozkaz(x, k, cel); let a = f ? w.filter(x => x.k === 'lot') : w; if (!a.length) return { blad: 'Nie ma już lotniskowca' };
     const z = a.filter(x => S.ang(x.p, p) <= S.zasiegLotu(S.rodzajLotu(k, cel))); if (z.length) a = z;
     if (cel.atom) { const g = a.filter(x => wolneGlow(x) > 0); if (g.length) a = g; }
     const o = wolny(a, x => x[k] - x.q.filter(y => y.k === k).length), b = proba(o, start); if (b) return { blad: b };
-    return Object.assign(opisMisji(mi, cel, e, [o]), { od: [o], rakieta: mi === 'atom', pusty: mi === 'atom' && !e, pole: MISJE[mi].pole, rob: () => dodaj(o, start, MISJE[mi].n + ', ' + kto) });
+    const od = kazdy ? a.filter(x => !proba(x, start)) : [o];   // salwa: po jednym samolocie z kazdego lotniska
+    const op = opisMisji(mi, cel, e, od); if (od.length > 1) op.n = od.length + '× ' + op.n;
+    return Object.assign(op, { od, rakieta: mi === 'atom', pusty: mi === 'atom' && !e, pole: MISJE[mi].pole, rob: () => razem(od.length + '× ' + MISJE[mi].n + ', ' + kto, () => { let b = ''; for (const x of od) b = dodaj(x, start, MISJE[mi].n + ', ' + kto) || b; return b; }) });
   }
   const c = x => celMisji(misjaU(x), p, e), doleca = w.filter(x => S.ang(x.p, p) <= S.zasiegLotu(S.rodzajLotu(x.k, c(x)), x)); if (!doleca.length) return { blad: 'Za daleko, zabraknie paliwa na powrót' };
   return Object.assign(opisMisji(mi, c(u), e, doleca), { od: doleca, rakieta: mi === 'atom', pusty: mi === 'atom' && !e, pole: MISJE[mi].pole, rob: () => { const w = doleca, byly = w.map(x => [x, x.cel, x.uid, x.atom, x.powrot, x.misja]); w.forEach(x => S.lotRozkaz(x, c(x))); const t = S.W.t; zapamietaj('kurs samolotu', () => S.W.t - t < 120 && byly.every(([x]) => S.byId(x.id) === x), () => byly.forEach(([x, c, i, a, pw, m]) => { x.cel = c; x.uid = i; x.atom = a; x.powrot = pw; x.misja = m; })); return ''; } });
@@ -917,9 +938,10 @@ function prawy(x, y) {
 function przestaw(u) {   // zdejmuje jednostke z mapy i od razu pozwala postawic ja gdzie indziej
   const typ = u.fid ? S.byId(u.fid).typ : u.k; if (plynela(S.flota(u))) return; historia = []; stawiam = typ; zdejmij(u);
 }
+const wolnoTu = p => celuje && celuje.przestaw ? S.przenies(celuje.przestaw, p, true) : S.mozna(gracz, stawiam, p);
 function liczKropki() {
   kropki = []; if (!stawiam) return; const k = T[stawiam] ? 1.6 : 2.6;
-  for (let la = -78; la <= 80; la += k) for (let lo = -180; lo < 180; lo += k / Math.cos(la * S.D)) { const p = S.vec(lo, la); if ((T[stawiam] ? S.teren(p) === gracz : S.naMorzu(p)) && !S.mozna(gracz, stawiam, p)) kropki.push(p); }
+  for (let la = -78; la <= 80; la += k) for (let lo = -180; lo < 180; lo += k / Math.cos(la * S.D)) { const p = S.vec(lo, la); if ((T[stawiam] ? S.teren(p) === gracz : S.naMorzu(p)) && !wolnoTu(p)) kropki.push(p); }
 }
 
 // ---------- Podpowiedz pod kursorem ----------
@@ -934,7 +956,7 @@ function stan(u, ile) {
 }
 function opis(e) {
   const W = S.W;
-  if (e.rak) { const r = e.rak, za = mmss(r.t0 + r.dur - W.t), g = r.d === gracz ? cele : grozne, c = g.find(c => S.ang(c.p, r.b) < 2.3); let m = c && c.n; if (r.d === gracz) { const x = W.m.reduce((b, m) => { const d = S.ang(m.p, r.b); return d < b[0] ? [d, m.n] : b; }, [1.5, '']); m = x[1]; } return [(r.d === gracz ? 'Twoja rakieta' : 'Rakieta'), [REGIONY[r.d], (m && (r.d === gracz || grozneId.has(r.id)) ? m + ' za ' : 'Uderzy za ') + za, r.alt > S.PULAP ? 'Za wysoko dla obrony' : 'W zasięgu obrony'].concat(r.t0 + r.dur > konWojny() ? 'Nie zdąży przed końcem wojny' : [])]; }
+  if (e.rak) { const r = e.rak, za = mmss(r.t0 + r.dur - W.t), g = r.d === gracz ? cele : grozne, c = g.find(c => S.ang(c.p, r.b) < S.WYBUCH); let m = c && c.n; if (r.d === gracz) { const x = W.m.reduce((b, m) => { const d = S.ang(m.p, r.b); return d < b[0] ? [d, m.n] : b; }, [1.5, '']); m = x[1]; } return [(r.d === gracz ? 'Twoja rakieta' : 'Rakieta'), [REGIONY[r.d], (m && (r.d === gracz || grozneId.has(r.id)) ? m + ' za ' : 'Uderzy za ') + za, r.alt > S.PULAP ? 'Za wysoko dla obrony' : 'W zasięgu obrony'].concat(r.t0 + r.dur > konWojny() ? 'Nie zdąży przed końcem wojny' : [])]; }
   if (e.m) { const m = e.m; return [m.n, [REGIONY[m.d], `Żyje ${mln(m.pop)} z ${mln(m.pop0)} mln`].concat(wCelu(m.p, .4))]; }
   const u = e.u, moja = u.d === gracz; if (moja || W.stop) return [nazwaU(u), (moja ? [] : [REGIONY[u.d]]).concat(moja ? stan(u, e.ile) : [])];
   const z = u.znany[gracz];
@@ -948,7 +970,7 @@ function najedz(t, juz) {
   const [x, y] = mysz, p = trafienie(x, y), w = wybrane(), W = S.W; let e = null, h = '', blad = ''; hov = { x, y, p }; const st = !celuje && strzalkaW(x, y);
   if (st) { h = st.h; hov.p = null; }
   else if (stawiam && !W.stop) {
-    if (p) { blad = S.mozna(gracz, stawiam, p); const s = blad && !celuje && kandydaci(x, y, 15, [])[0]; if (s && s.u && s.u.d === gracz) { e = s; hov.p = null; h = `<b>${nazwaU(s.u)}</b><div>Kliknij, żeby zaznaczyć, albo przeciągnij</div>`; } else h = `<b>${(T[stawiam] || FLOTY[stawiam]).n}</b>${blad ? `<div class="zle">${blad}</div>` : zasiegStad(p)}`; }
+    if (p) { blad = wolnoTu(p); const s = blad && !celuje && kandydaci(x, y, 15, [])[0]; if (s && s.u && s.u.d === gracz) { e = s; hov.p = null; h = `<b>${nazwaU(s.u)}</b><div>Kliknij, żeby zaznaczyć, albo przeciągnij</div>`; } else h = `<b>${(T[stawiam] || FLOTY[stawiam]).n}</b>${blad ? `<div class="zle">${blad}</div>` : zasiegStad(p)}`; }
   } else {
     e = kandydaci(x, y, 15, w, !celuje).find(e => !celuje || e.m || e.u.d !== gracz) || null; const cel = e && e.rak ? null : e;
     if (e) { const [n, l] = opis(e); h = `<b>${n}</b>${l.map(z => z + '<br>').join('')}`; }
@@ -1034,6 +1056,7 @@ function panel() {
   nak.classList.toggle('cel', !W.stop && !!(stawiam || (w.length && w[0].k !== 'radar')));
   const zap = Object.keys(S.ZESTAW).filter(k => x.zapas[k] > 0), stawiac = W.alarm >= 4 && (zap.length || W.t === 0), wst = ostatni();
   const kilka = () => dotyk ? guzik('kilka', 'Kilka', 'dodawaj', dodawaj) : '';   // zamiast klawisza Shift
+  const boki = x => `<div class="boki">${x}</div>`;
   const chowany = (a, t, m, jest) => guzik(a, t, m, undefined, !jest, jest ? '' : 'pusty'), cofka = () => chowany('wstecz', 'Cofnij', wst ? wst.n : '', wst), przest = W.alarm >= 4 && w.length && !plynela(S.flota(w[0])) ? guzik('przestaw', 'Przestaw', 'w inne miejsce') : '';
   if (W.stop && !info) h = '';
   else if (w.length) {
@@ -1044,21 +1067,21 @@ function panel() {
       const st = strataCelow(f, f.droga); if (st) o += ` ${st}.`;
       if (f.tryb === 'salwa') o += panelCzas(w, T.op.zasiegRakiet, w.filter(x => x.rak > x.q.length)); else if (f.tryb === 'atom') o += panelCzas(w, S.zasiegLotu('lad'), w.filter(x => wolneGlow(x) > 0 && x.bom));
       h = `<h2>${FLOTY[f.typ].n}</h2><p>${o}</p><div class="wybor">` + guzik('tryb:ruch', 'Płyń', '', f.tryb === 'ruch');
-      if (f.typ === 'podwodne') h += guzik('tryb:salwa', 'Rakiety', 'wolne: ' + sum('rak'), f.tryb === 'salwa') + guzik('cisza', 'Cisza radiowa', f.cisza ? 'nie strzela torpedami' : 'strzela, gdy może', f.cisza);
-      if (f.typ === 'lotniskowce') h += guzikiMisji('tryb', sum('mys'), sum('bom'), w.reduce((n, o) => n + wolneGlow(o), 0), m => f.tryb === m);
-      h += przest + chowany('stop', 'Stój', '', f.droga.length) + (f.typ !== 'krazowniki' ? chowany('czysc', 'Anuluj cele', '', w.some(o => o.q.length)) : '') + cofka() + '</div>';
+      if (f.typ === 'podwodne') h += guzik('tryb:salwa', 'Rakiety', 'wolne: ' + sum('rak'), f.tryb === 'salwa') + (f.tryb === 'salwa' && w.length > 1 ? guzik('salwa', 'Salwa', 'po jednej z okrętu', salwa) : '') + guzik('cisza', 'Cisza radiowa', f.cisza ? 'nie strzela torpedami' : 'strzela, gdy może', f.cisza);
+      if (f.typ === 'lotniskowce') h += guzikiMisji('tryb', sum('mys'), sum('bom'), w.reduce((n, o) => n + wolneGlow(o), 0), m => f.tryb === m) + (MISJE[f.tryb] && w.filter(o => o.k === 'lot').length > 1 ? guzik('salwa', 'Salwa', 'po jednym', salwa) : '');
+      h += przest + '</div>' + boki(chowany('stop', 'Stój', '', f.droga.length) + (f.typ !== 'krazowniki' ? chowany('czysc', 'Anuluj cele', '', w.some(o => o.q.length)) : '') + cofka());
     } else if (u.k === 'silo') {
       const wol = w.reduce((s, o) => s + o.rak - o.q.length, 0), kol = w.reduce((s, o) => s + o.q.length, 0), prz = w.map(S.przelaczanie).filter(Boolean), lad = w.filter(o => o.tryb === 'atak' && o.q.length && !S.przelaczanie(o)).map(o => o.cd), at = w.filter(o => o.tryb === 'atak').length, calosc = mojeK('silo').length;
       const o = prz.length ? `${prz.length > 1 ? 'Przełączają' : 'Przełącza'} się, jeszcze ${mmss(Math.max(...prz))}.` + (at && W.alarm === 2 && wol ? ' Cele możesz wskazać już teraz.' : at ? '' : ' Do tego czasu nieba nic nie broni.') : !at ? 'Obrona sama strzela do rakiet i samolotów w zasięgu.' : W.alarm > 2 ? 'Gotowe. Cele wskażesz od alarmu 2.' : W.alarm > 1 && wol ? `Kliknij cel, rakiety ruszą przy alarmie 1.${kol ? ` Wycelowane: ${kol}.` : ''}` : W.alarm > 1 ? 'Wszystkie rakiety mają już cele. Ruszą przy alarmie 1.' : at < w.length ? `Do ataku: ${at}, w obronie: ${w.length - at}. Kliknij cel, strzeli silos z największym zapasem.` : !wol ? kol ? 'Wszystkie rakiety mają już cele.' + (lad.length ? ` Następny start za ${mmss(Math.min(...lad))}.` : '') : 'Nie ma już rakiet. Silos zaraz wróci do obrony.' : ile ? 'Kliknij cel. Strzeli silos z największym zapasem rakiet.' : 'Kliknij cel. Każde kliknięcie to jedna rakieta.', broni = !at || (at < w.length && !prz.length) ? '' : mojeK('silo').some(o => o.tryb === 'obrona') ? ` W ataku nie ${at > 1 ? 'bronią' : 'broni'} nieba.` : ' Żaden twój silos nie broni teraz nieba.', poz = panelCzas(w, 180, at ? w.filter(o => o.tryb === 'atak' && o.rak > o.q.length) : w);
       h = `<h2>${ile ? 'Silosy: ' + w.length : 'Silos'}</h2><p>${o}${broni}${poz}</p><div class="wybor">` +
-        guzik('silo:obrona', 'Obrona', '', !at) + guzik('silo:atak', 'Atak', !wol && kol ? 'wszystkie z celem' : rakiet(wol), at === w.length, !w.some(o => o.rak)) +
-        (ile && at > 1 ? guzik('salwa', 'Salwa', 'po jednej', salwa) : '') + kilka() + (w.length < calosc ? guzik('wsio', 'Wszystkie', calosc + ' ' + odm(calosc, 'silos', 'silosy', 'silosów')) : '') + przest + chowany('czysc', 'Anuluj cele', kol ? 'w kolejce ' + kol : '', kol) + cofka() + '</div>';
+        guzik('silo:obrona', 'Obrona', '', !at) + guzik('silo:atak', 'Atak', !wol && kol ? 'mają cele' : rakiet(wol), at === w.length, !w.some(o => o.rak)) +
+        (ile && at > 1 ? guzik('salwa', 'Salwa', 'po jednej', salwa) : '') + kilka() + (w.length < calosc ? guzik('wsio', 'Wszystkie', calosc + ' ' + odm(calosc, 'silos', 'silosy', 'silosów')) : '') + przest + '</div>' + boki(chowany('czysc', 'Anuluj cele', kol ? 'w kolejce ' + kol : '', kol) + cofka());
     } else if (u.k === 'baza') {
       const sum = k => w.reduce((n, o) => n + o[k] - o.q.filter(q => q.k === k).length, 0), calosc = mojeK('baza').length, glow = w.reduce((n, o) => n + wolneGlow(o), 0), jeden = k => w.every(o => o.tryb === k);
       h = `<h2>${ile ? 'Bazy lotnicze: ' + w.length : 'Baza lotnicza'}</h2><p>${W.alarm > 3 ? 'Samoloty startują od alarmu 3.' : MISJE[u.tryb].atom && !glow ? 'Nie ma już wolnych głowic. Zostaje patrol konwencjonalny.' : OPISM[u.tryb] + (MISJE[u.tryb].atom && W.alarm > 1 ? ' Wystartuje tak, żeby dolecieć na alarm 1.' : '')}${u.tryb === 'atom' ? panelCzas(w, S.zasiegLotu('lad'), w.filter(x => wolneGlow(x) > 0 && x.bom)) : ''}</p><div class="wybor">` +
-        guzikiMisji('baza', sum('mys'), sum('bom'), glow, jeden) + kilka() + (w.length < calosc ? guzik('wsio', 'Wszystkie', calosc + ' ' + odm(calosc, 'baza', 'bazy', 'baz')) : '') + przest + chowany('czysc', 'Anuluj starty', '', w.some(o => o.q.length)) + cofka() + '</div>';
+        guzikiMisji('baza', sum('mys'), sum('bom'), glow, jeden) + (ile ? guzik('salwa', 'Salwa', 'po jednym', salwa) : '') + kilka() + (w.length < calosc ? guzik('wsio', 'Wszystkie', calosc + ' ' + odm(calosc, 'baza', 'bazy', 'baz')) : '') + przest + '</div>' + boki(chowany('czysc', 'Anuluj starty', '', w.some(o => o.q.length)) + cofka());
     } else if (u.k === 'radar') h = `<h2>Radar</h2><p>Widzi w promieniu ${km(T.radar.radar)}. Jedno trafienie go niszczy.</p>` + (przest ? `<div class="wybor">${przest}</div>` : '');
-    else h = `<h2>${T[u.k].n}${ile ? ': ' + w.length : ''}</h2><p>${u.powrot ? 'Wraca, żeby zatankować.' : MISJE[u.misja] ? MISJE[u.misja].n + '. Kliknij albo przeciągnij, żeby zmienić cel.' : 'Kliknij nowy cel.'} Paliwa na ${km(Math.min(...w.map(o => o.paliwo)))}.${u.bomba ? ' Ma głowicę.' : ''}</p><div class="wybor">${Object.keys(MISJE).filter(m => MISJE[m].k === u.k && (!MISJE[m].atom || w.some(o => o.bomba))).map(m => guzik('baza:' + m, MISJE[m].n, '', misjaU(u) === m)).join('')}${guzik('powrot', 'Wracaj', 'do najbliższej bazy', undefined, w.every(o => o.powrot))}${cofka()}</div>`;
+    else h = `<h2>${T[u.k].n}${ile ? ': ' + w.length : ''}</h2><p>${u.powrot ? 'Wraca, żeby zatankować.' : MISJE[u.misja] ? MISJE[u.misja].n + '. Kliknij albo przeciągnij, żeby zmienić cel.' : 'Kliknij nowy cel.'} Paliwa na ${km(Math.min(...w.map(o => o.paliwo)))}.${u.bomba ? ' Ma głowicę.' : ''}</p><div class="wybor">${Object.keys(MISJE).filter(m => MISJE[m].k === u.k && (!MISJE[m].atom || w.some(o => o.bomba))).map(m => guzik('baza:' + m, MISJE[m].n, '', misjaU(u) === m)).join('')}${guzik('powrot', 'Wracaj', 'do najbliższej bazy', undefined, w.every(o => o.powrot))}</div>${boki(cofka())}`;
   } else if (stawiac) {
     const wz = stawiam && dotyk && wzor(), male = t => t[0].toLowerCase() + t.slice(1);
     const zegar = tempo ? `Do alarmu 3 zostało ${mmss(S.ALARM[3] - W.t)}, resztę rozstawi komputer.` : '';
@@ -1071,7 +1094,7 @@ function panel() {
     if (niski) h = z.length ? '<div class="wybor zadania">' + z.map(x => guzik('zad:' + x.id, SW > 760 ? x.n : x.kr, '', undefined, false, 'zad')).join('') + '</div>' : ''; else h = `<h2>${['', 'Broń jądrowa odblokowana', 'Ostatnie przygotowania', 'Okręty i samoloty mogą strzelać', 'Floty mogą płynąć', 'Siły na miejscu'][W.alarm]}</h2>` +
       (z.length ? '<div class="wybor zadania">' + z.map(x => guzik('zad:' + x.id, x.n, x.m, undefined, false, 'zad')).join('') + '</div>' : `<p>${W.alarm === 5 ? tempo ? 'Alarm 4 uruchomi radary i silniki okrętów.' : 'Gra stoi na pauzie.' : 'Wszystko w toku. Kliknij jednostkę, żeby zmienić jej rozkazy.'}</p>`);
   }
-  $('panel').classList.toggle('niski', niski); wstaw($('panel'), h); $('panel').hidden = !h; const n = $('panel').querySelectorAll('button').length; $('panel').style.setProperty('--n', n < 6 ? Math.max(n, 3) : Math.ceil(n / 2));   // kolumny na telefonie
+  $('panel').classList.toggle('niski', niski); wstaw($('panel'), h); $('panel').hidden = !h; const n = $('panel').querySelectorAll('.wybor button').length; $('panel').style.setProperty('--n', n < 6 ? Math.max(n, 3) : Math.ceil(n / 2));   // kolumny na telefonie
   ustawTost();
 }
 // Najwyzej cztery rzeczy, ktore warto teraz zrobic. Klikniecie zaznacza wlasciwa jednostke; zrobione znikaja same.
@@ -1100,6 +1123,7 @@ function zadania() {
     const mys = lotniska.filter(u => u.mys > 0).sort((a, b) => odMiast(a.p) - odMiast(b.p));
     if (mys.length && !moje.some(u => u.k === 'mys') && !lotniska.some(u => u.q.some(o => o.k === 'mys')) && wrogie.length < 3 && (silosy.some(u => sens(u, 180)) || lotniska.some(u => u.bom && u.glow && sens(u, S.zasiegLotu('lad'))))) z.push({ id: 'zwiad', n: 'Wyślij myśliwiec na zwiad', kr: 'Zwiad', m: 'znane silosy wroga: ' + wrogie.length, rob: () => { const u = mys[0]; zaznacz(u); if (u.fid) S.byId(u.fid).tryb = 'zwiad'; else u.tryb = 'zwiad'; lecDo(u.p); } });
   }
+  if (cisza() || przewija) z.unshift({ id: 'przewin', n: przewija ? 'Zatrzymaj przewijanie' : 'Przewiń do następnego strzału', kr: przewija ? 'Stop' : 'Przewiń', m: 'nikt teraz nie strzela', rob: () => { if (przewija) ustawTempo(przewija); else przewija = tempo || ostTempo; } });
   if (W.alarm === 1) {
     const got = u => Math.min(u.bom - u.q.filter(o => o.k === 'bom').length, wolneGlow(u)), bom = lotniska.filter(u => got(u) > 0 && odMiast(u.p) < S.zasiegLotu('lad') && sens(u, S.zasiegLotu('lad'))), n = bom.reduce((s, u) => s + got(u), 0);
     if (n && !moje.some(u => u.k === 'bom' && u.bomba)) z.push({ id: 'bom', n: 'Wyślij bombowce z głowicami', kr: 'Bombowce', m: 'gotowe: ' + n, rob: () => { const u = bom.find(u => u.k === 'baza') || bom[0]; zaznacz(u); if (u.fid) S.byId(u.fid).tryb = 'atom'; else { zazn = bom.filter(x => x.k === 'baza').map(x => x.id); bom.forEach(x => { if (x.k === 'baza') x.tryb = 'atom'; }); } lecDo(u.p); } });
@@ -1120,7 +1144,9 @@ $('alarm').innerHTML = [5, 4, 3, 2, 1].map(n => `<li title="${['', 'Alarm 1: bro
 let ostTempo = 5;
 $('tempo').innerHTML = [[0, 'Pauza', 'spacja'], [1, '1×', '1'], [5, '5×', '2'], [10, '10×', '3'], [20, '20×', '4']].map(([v, n, k]) => `<button data-v="${v}" title="Klawisz: ${k}">${n}</button>`).join('');
 $('tempo').onclick = e => { const b = e.target.closest('button'); if (b) ustawTempo(+b.dataset.v); };
-function ustawTempo(v) { tempo = v; if (v) ostTempo = v; for (const b of $('tempo').children) b.setAttribute('aria-pressed', +b.dataset.v === v); panel(); }
+// Cisza: od 3 minut nikt nie strzela. Starty widac kazdemu, wiec guzik nie zdradza niczego o zapasach wroga.
+let przewija = 0; const cisza = () => S.W.alarm === 1 && !S.W.stop && !S.W.r.length && S.W.t - Math.max(S.W.ostRuch || 0, S.ALARM[1]) > 180;
+function ustawTempo(v) { przewija = 0; tempo = v; if (v) ostTempo = v; for (const b of $('tempo').children) b.setAttribute('aria-pressed', +b.dataset.v === v); panel(); }
 // Regula 20% glowic skrocila wojne. Czytamy to z konca wojny, wiec dziala tez po wczytaniu zapisu.
 const maloGlowic = () => !S.W.stop && S.W.alarm === 1 && S.W.koniec < S.ALARM[1] + S.KONIEC_PO - 1;
 function pasek() {
@@ -1382,5 +1408,5 @@ function start(d) { rozmiar(); kam.cd = kam.d = daleko(); malujLady([gracz]); co
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => gra ? { W: S.W } : {});
 if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
-window.Gra = { naMapie, naWode, get strzalki() { return strzalki; }, get ekran() { return ekran; }, kam, klik, rzut, ustawTempo, panel, lecDo, get gracz() { return gracz; }, get film() { return film; }, klucz: KLUCZ };   // do testow
+window.Gra = { naMapie, naWode, get strzalki() { return strzalki; }, get ekran() { return ekran; }, get podpisy() { return podpisy; }, get kuleE() { return kuleE; }, get grozneId() { return grozneId; }, licz, kam, klik, rzut, ustawTempo, panel, lecDo, get gracz() { return gracz; }, get film() { return film; }, klucz: KLUCZ };   // do testow
 }
