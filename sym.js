@@ -47,7 +47,7 @@ const T = {
 };
 // Szansa trafienia [%]: strzelajacy -> cel
 const SZANSA = {
-  abm: { rakieta: 28, mys: 5, bom: 5 },
+  abm: { rakieta: 22, mys: 5, bom: 5 },
   sam: { mys: 14, bom: 14 },
   lot: { op: 30 },
   kr: { mys: 30, bom: 22, kr: 10, lot: 20, op: 25 },
@@ -359,13 +359,21 @@ function doStartu(u, o) {
 function lotRozkaz(u, cel) { u.cel = cel.p.slice(); u.uid = cel.uid || 0; u.atom = cel.atom && u.bomba ? 1 : 0; u.misja = cel.misja || ''; u.punkt = 0; u.powrot = 0; return ''; }
 // Patrol nuklearny: okrety przed instalacjami, najcenniejszy znany cel w kole wokol punktu patrolu. Miast nie rusza, nie strzela obok swoich ani drugi raz w to samo.
 const WAGA = { lot: 6, op: 5, kr: 5, silo: 4, abm: 3, baza: 3, sam: 2, radar: 1 };
+// Gdzie okret bedzie za s sekund, jesli nie zmieni kursu. Zna tylko kurs i predkosc, nie wyznaczona trase.
+function bedzie(x, s) {
+  const f = flota(x); if (!f || !f.droga.length || !f.kurs) return x.p;
+  const k = tangent(x.p, norm([x.p[0] + f.kurs[0], x.p[1] + f.kurs[1], x.p[2] + f.kurs[2]])), a = FLOTY[f.typ].v * W.statki * s * D, c = Math.cos(a), n = Math.sin(a);
+  return norm([x.p[0] * c + k[0] * n, x.p[1] * c + k[1] * n, x.p[2] * c + k[2] * n]);
+}
+// Punkt, w ktorym rakieta odpalona teraz z u spotka cel x
+function wyprzedz(u, x) { let p = x.p; if (x.fid) for (let i = 0; i < 3; i++) p = bedzie(x, czasLotu(ang(u.p, p))); return p; }
 function celPatrolu(u) {
   let best = null, bw = 0;
   for (const x of W.u) {
     if (x.d === u.d || x.hp <= 0 || !WAGA[x.k] || !(T[x.k].naziemny ? x.znany[u.d] : widzi(u.d, x))) continue;
     const d = ang(u.p, x.p), w = WAGA[x.k] - d / 100; if (w <= bw || d >= T.bom.zasiegRakiet || ang(u.cel, x.p) >= T.bom.zasiegRakiet) continue;
-    if (W.r.filter(r => r.d === u.d && ang(r.b, x.p) < 1.5).length >= (T[x.k].naziemny ? x.hp : 1)) continue;
-    if (W.m.some(m => m.d === u.d && m.pop > 0.1 && ang(m.p, x.p) < WYBUCH) || W.u.some(y => y.d === u.d && ang(y.p, x.p) < WYBUCH)) continue;
+    if (W.r.filter(r => r.d === u.d && ang(r.b, bedzie(x, r.t0 + r.dur - W.t)) < 1.5).length >= (T[x.k].naziemny ? x.hp : 1)) continue;
+    const b = wyprzedz(u, x); if (W.m.some(m => m.d === u.d && m.pop > 0.1 && ang(m.p, b) < WYBUCH) || W.u.some(y => y.d === u.d && ang(y.p, b) < WYBUCH)) continue;
     bw = w; best = x;
   }
   return best;
@@ -514,10 +522,10 @@ function krokLotu(u, t) {
     const d = ang(u.p, u.cel);
     if (u.k === 'bom' && u.bomba && u.misja === 'patA') {
       const c = W.alarm === 1 && Math.abs(W.t % 1) < DT / 2 ? celPatrolu(u) : null;
-      if (c) { odpal(u, c.p, 'bom'); u.bomba = 0; u.atom = 0; u.powrot = 1; u.jawny = W.t + 60; }
+      if (c) { odpal(u, wyprzedz(u, c), 'bom'); u.bomba = 0; u.atom = 0; u.powrot = 1; u.jawny = W.t + 60; }
       else if (W.alarm === 1 ? d > 1.2 : d > 1.2 && !czeka(u, 99)) idz(u, u.cel, t.v * DT); else krazenie(u, t);
     } else if (u.k === 'bom' && u.atom && u.bomba) {
-      if (d < T.bom.zasiegRakiet && W.alarm === 1) { odpal(u, u.cel, 'bom'); u.bomba = 0; u.atom = 0; u.powrot = 1; u.jawny = W.t + 60; }
+      if (d < T.bom.zasiegRakiet && W.alarm === 1) { odpal(u, cel && widzi(u.d, cel) ? wyprzedz(u, cel) : u.cel, 'bom'); u.bomba = 0; u.atom = 0; u.powrot = 1; u.jawny = W.t + 60; }
       else if (d > 1 && !czeka(u, d)) idz(u, u.cel, t.v * DT); else krazenie(u, t);
     } else if (cel && u.k === 'bom' && d < t.bron * 0.7) krazenie(u, t);
     else if (d > 1.2) idz(u, u.cel, t.v * DT);
@@ -648,7 +656,7 @@ function mysl(d) {
     if (b.length) { const u = los(b), z = zasiegLotu('mys') - 0.1, m = W.m.filter(c => c.d === pl.cel && ang(c.p, u.p) < 55), c = m.length && los(m); startRozkaz(u, 'mys', { p: c ? slerp(u.p, c.p, Math.min(1, z / Math.max(1, ang(u.p, c.p)))) : offset(u.p, z * (0.5 + 0.5 * R()), R() * 6.28) }); }
     // Bombowce na zauwazone okrety: madrzejszy komputer wysyla tylko te, dla ktorych nie ma juz glowic
     const s = W.u.filter(u => u.d !== d && (u.k === 'kr' || u.k === 'lot') && widzi(d, u));
-    if (s.length && R() < 0.6) { const c = los(s), u = bazy.find(v => v.bom > (R() < P.okrety ? 2 : v.glow) && ang(v.p, c.p) < 50); if (u) startRozkaz(u, 'bom', { p: c.p, uid: c.id }); }
+    if (s.length && R() < 0.6) { const c = los(s), u = bazy.find(v => v.bom > (R() < P.okrety ? 2 : v.glow / 2) && ang(v.p, c.p) < 50); if (u) startRozkaz(u, 'bom', { p: c.p, uid: c.id }); }
   }
   if (W.alarm > 2) return;
   if (!pl.kiedy) pl.kiedy = ALARM[1] + P.cios[0] + R() * (P.cios[1] - P.cios[0]);

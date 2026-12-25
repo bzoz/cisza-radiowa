@@ -32,3 +32,15 @@ for (const [k, ma] of [['abm', 1], ['sam', 0], ['silo', 0]]) { const [b, w] = sc
 { const [b, l] = scena(1510, [['radar', 60]]); const c = S.vec(35, 50); S.startRozkaz(b, 'mys', { p: c, misja: 'mys' }); lec(100); const m = bom(); Object.assign(l, { k: 'bom', p: S.offset(c, 7, 1), cel: S.offset(c, 60, 1), kurs: null, uid: 0, atom: 0, misja: 'patK', powrot: 0, paliwo: 200, hp: 50 }); let gonil = 0, maks = 0; lec(400, () => { if (m.uid) gonil = 1; maks = Math.max(maks, S.ang(m.p, c)); return m.powrot; }); wynik(gonil && S.ang(m.cel, c) < .01 && maks < 13, 'mysliwiec po poscigu wraca na punkt patrolu', [gonil, S.ang(m.cel, c).toFixed(1), maks.toFixed(1)]); }
 // Rakiety i samoloty trzymaja sie kola wielkiego: punkt toru lezy w plaszczyznie start-cel-srodek Ziemi
 { const [b, r] = scena(1510, [['radar', 150]]); const s = Object.assign(b, {}); S.W.u[0].rak = 1; const sil = S.W.u.find(u => u.d === 4); sil.k = 'silo'; sil.cd = 0; sil.rak = 1; sil.q = [{ p: S.vec(-100, 40) }]; let od = 0, n = 0, naj = -90; lec(900, () => { const x = S.W.r[0]; if (x) { const pl = S.norm(S.cross(x.a, x.b)); od = Math.max(od, Math.abs(S.dot(pl, x.p))); naj = Math.max(naj, S.lonlat(x.p)[1]); n++; } return n && !S.W.r.length; }); wynik(n > 50 && od < 1e-9 && naj > 58, 'rakieta leci po kole wielkim (z 50N 150E na 40N 100W wygina sie na 61N)', [n, od, naj.toFixed(0)]); }
+// Plynaca flota przy najszybszych okretach: glowica ma leciec tam, gdzie okret bedzie, a nie gdzie jest
+for (const misja of ['patA', 'atom']) {
+  let zat = 0, ile = 0; for (let i = 0; i < 4; i++) {
+    S.nowa({ gracz: 3, regiony: [3, 4], statki: 1, seed: 20 + i }); S.rozstawReszte(3); while (S.W.t < 1510) S.krok(); for (const d in S.W.dr) S.W.dr[d].ai = 0;
+    const b0 = S.W.u.find(u => u.d === 3 && u.k === 'baza'), f0 = S.W.f.find(f => f.d === 4 && f.typ === 'krazowniki'); S.W.u = S.W.u.filter(u => u === b0 || u.fid === f0.id); S.W.f = [f0]; S.wczytaj(S.W); S.W.koniec = 1e9;
+    const f = S.byId(f0.id), b = S.byId(b0.id), okr = () => S.W.u.filter(u => u.fid === f.id), widac = () => { for (const u of okr()) { u.cd = 1e9; u.jawny = 1e9; } };
+    f.p = S.vec(-40, 30 + i * 5); f.droga = [S.vec(-10, 30 + i * 5), S.vec(-40, 30 + i * 5)]; b.p = S.vec(-45, 48); widac(); S.krok(); const n = okr().length, c = okr()[0]; ile += n;
+    for (let j = 0; j < 2; j++) S.startRozkaz(b, 'bom', { p: c.p, uid: misja === 'atom' ? c.id : 0, atom: 1, misja });
+    for (const k = S.W.t + 1500; S.W.t < k && !S.W.stop;) { S.krok(); widac(); } zat += n - okr().length;
+  }
+  wynik(zat === ile, `plynaca flota, ${misja}: zatopione okrety`, [zat, ile]);
+}
